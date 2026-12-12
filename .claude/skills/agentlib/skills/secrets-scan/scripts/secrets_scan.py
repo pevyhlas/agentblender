@@ -304,6 +304,10 @@ class Scan:
                 continue
             if re.fullmatch(r"[A-Za-z_][A-Za-z0-9_]*\(.*", value) or re.match(r"^(?:https?|file)://[^@]*$", value):
                 continue                               # a call or a plain URL without credentials
+            if kind == "shell" and re.fullmatch(r"[A-Za-z_][A-Za-z0-9_.]*", value) and text[e:e + 1] == "(":
+                continue                               # a bare call in embedded awk (`token = substr(s, 2)`), cut
+                                                       # at `(`; unquoted `x=lit(` is a shell syntax error, while
+                                                       # a config value may hold a `(` in a real secret
             if kind == "code" and re.search(r"\s", value):
                 continue                               # prose or a format string, not a credential
             seen.add((s, e))

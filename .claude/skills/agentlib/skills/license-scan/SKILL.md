@@ -86,7 +86,8 @@ The script does not see:
 
 The repository's allow, review and deny lists live in `${CLAUDE_SKILL_DIR}/references/local.md` inside this skill
 (see `${CLAUDE_SKILL_DIR}/references/local.example.md`, which also covers package rules and vendored-file settings).
-Without that file every resolved license is `unclassified`: then compare each one with the
-repository's license yourself and say that no policy was applied.
+Without that file, or when it has no allow, review or deny list, every resolved license is
+`unclassified`: then compare each one with the repository's license yourself and say that no
+policy was applied.
 
 <!-- rendered from skills/license-scan/SKILL.md · do not hand-edit (source: agent-library) -->

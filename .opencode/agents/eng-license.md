@@ -2,7 +2,7 @@
 # Generated from .prdkit/agents/eng-license.md by render-agents.sh; model/variant resolve from .prdkit/memory/agents.md. Edit the neutral definition, then re-render.
 description: AgentBlender license/provenance reviewer. REQUIRED for any new dependency (NuGet/PyPI), any code borrowed from another project, any bundled asset, or changes near the worker/ GPL boundary. MIT open-source target makes this legal risk.
 mode: subagent
-model: openai/gpt-6.2-astra#high
+model: openai/gpt-6.2-sol#high
 permissions:
   - action: "*"
     resource: "*"

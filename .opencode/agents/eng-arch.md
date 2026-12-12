@@ -2,7 +2,7 @@
 # Generated from .prdkit/agents/eng-arch.md by render-agents.sh; model/variant resolve from .prdkit/memory/agents.md. Edit the neutral definition, then re-render.
 description: AgentBlender architecture reviewer. Use for changes to the worker protocol, checkpoint/store model, session/pool state machines, GPU lease semantics, the public op surface, or any new decision (D-*) — runs rarely, consequences last.
 mode: subagent
-model: openai/gpt-6.2-astra#high
+model: openai/gpt-6.2-sol#high
 permissions:
   - action: "*"
     resource: "*"
