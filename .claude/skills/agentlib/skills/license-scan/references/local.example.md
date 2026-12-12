@@ -6,7 +6,8 @@ lists each dependency's license but classifies none.
 
 Each setting is a line `key: item, item, ...`, optionally as a list item; a key may repeat.
 Items are case-insensitive globs (`*` matches anything). Commas separate items; an item without
-`WITH` may also be split by spaces.
+`WITH` may also be split by spaces. A `#` at the start of the value or after a space starts a
+comment that runs to the end of the line.
 
 ## License lists
 
@@ -39,7 +40,9 @@ How common expressions come out with these lists:
 
 A package rule overrides the license class for packages whose name matches; prefix the glob with
 the ecosystem (`npm:`, `nuget:`, `pypi:`) to limit it to one. Use `allow-packages` for a package
-the owner has checked by hand whose license the script cannot resolve offline.
+the owner has checked by hand whose license the script cannot resolve offline. A policy with
+package rules but no license lists classifies only the packages it names; every other license
+stays `unclassified`, as without a policy.
 
 - deny-packages: nuget:SixLabors.*
 - review-packages: npm:@fortawesome/*
@@ -53,5 +56,5 @@ license file next to them. These keys add to the defaults.
 
 - vendored-dirs: art/licensed/*
 - vendored-extensions: .png, .svg
-- not-vendored: art/generated/*
+- not-vendored: art/generated/*, .product-kit/*   # also exempts a submodule at .product-kit
 - license-files: provenance.json, *.provenance.json

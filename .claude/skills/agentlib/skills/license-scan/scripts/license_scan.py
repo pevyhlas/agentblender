@@ -26,7 +26,8 @@ A license that cannot be resolved this way is `unknown`; it is never inferred.
 
 Classes (per dependency, against the allow/review/deny lists in references/local.md or --policy):
   allowed, review, denied, unlisted (an id on no list), unknown (not resolved), unparsed (not an
-  SPDX expression), unclassified (no policy). SPDX expressions: OR takes the best option, AND the
+  SPDX expression), unclassified (no allow/review/deny list; a policy of only `*-packages:` lines
+  classifies just the packages it names). SPDX expressions: OR takes the best option, AND the
   worst; `X WITH exception` is looked up as written, else takes X's class, with denied lowered to
   review (an exception only adds permissions). A license matching several lists takes the
   strictest. `*-packages:` lines classify a package by name and override its license class.
@@ -187,7 +188,7 @@ def classify(policy, license_text):
     def ev(node):
         if node[0] == "lic":
             name = node[1] + (f" WITH {node[2]}" if node[2] else "")
-            if policy is None:
+            if not license_lists(policy):
                 terms.append(dict(license=name, **{"class": "unclassified"}))
                 return None
             cls = lookup(policy, name) if node[2] else None
@@ -208,8 +209,15 @@ def classify(policy, license_text):
     return next(c for c, v in RANK.items() if v == r), terms
 
 
+def license_lists(policy):
+    """True when the policy lists licenses. A policy with only `*-packages:`, vendoring or
+    license-file lines classifies those packages and files, and leaves licenses unclassified."""
+    return bool(policy) and any(policy[k] for k in ("allow", "review", "deny"))
+
+
 def load_policy(path):
-    """-> {key: [items]} for the POLICY_KEYS lines, or None when the file has no license list."""
+    """-> {key: [items]} for the POLICY_KEYS lines, or None when the file has none. A ` #` (or a
+    leading `#`) starts a comment that runs to the end of the line."""
     if not path or not os.path.isfile(path):
         return None
     pol = {k: [] for k in POLICY_KEYS}
@@ -220,7 +228,8 @@ def load_policy(path):
             if not m:
                 continue
             found = found or m.group(1) in ("allow", "review", "deny")
-            for item in m.group(2).replace("`", "").split(","):     # `X WITH Y` stays one item
+            value = re.split(r"(?:^|\s)#", m.group(2), maxsplit=1)[0]
+            for item in value.replace("`", "").split(","):     # `X WITH Y` stays one item
                 pol[m.group(1)] += [" ".join(item.split())] if " with " in item.lower() else item.split()
     return pol if found or any(pol[k] for k in POLICY_KEYS) else None
 
@@ -702,10 +711,17 @@ def dist_info_license(path, root):
 
 # ------------------------------------------------------------------ vendored files
 
+def not_vendored(path, policy):
+    """True when a `not-vendored:` glob matches the path (a submodule is also tried as `path/`, so
+    `.product-kit/*` and `.product-kit` both exempt the `.product-kit` submodule)."""
+    low = path.lower()
+    return any(fnmatch.fnmatchcase(low, g.lower()) for g in (policy or {}).get("not-vendored", []))
+
+
 def vendored_kind(path, policy):
     low = path.lower()
     pol = policy or {}
-    if any(fnmatch.fnmatchcase(low, g.lower()) for g in pol.get("not-vendored", [])):
+    if not_vendored(path, policy):
         return None
     base = low.rsplit("/", 1)[-1]
     if is_license_file(base):
@@ -884,6 +900,8 @@ def vendored_files(head_tree, added, policy):
     out = []
     for p in sorted(added):
         if p in head_tree.submodules:   # vendored code whose license, if any, lies in another repository
+            if not_vendored(p, policy) or not_vendored(p + "/", policy):
+                continue
             out.append(dict(path=p, kind="submodule", blob=head_tree.submodules[p], license_file=None,
                             license_file_at=None))
             continue

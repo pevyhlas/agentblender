@@ -2,7 +2,7 @@
 # Generated from .prdkit/agents/eng-security.md by render-agents.sh; model/variant resolve from .prdkit/memory/agents.md. Edit the neutral definition, then re-render.
 description: AgentBlender Security & Privacy change reviewer. REQUIRED for any change touching the network bind, the code-execution path (scene_exec/replay), secret handling, telemetry emission, or filesystem paths derived from caller input.
 mode: subagent
-model: openai/gpt-6.2-astra#high
+model: openai/gpt-6.2-sol#high
 permissions:
   - action: "*"
     resource: "*"
