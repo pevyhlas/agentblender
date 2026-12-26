@@ -84,7 +84,7 @@ projections. This file restates no model ids. To move to a newer library baselin
 `.prdkit/scripts/bash/render-agents.sh --refresh-baseline <agent-library checkout> --library-ref
 <commit>`, then `render-agents.sh` and `render-agents.sh --check`, and review the projection diff.
 
-Tier baseline: agent-library tiers.json@24175ffc6dad4fb9bc705348c972bfa13cb0e149 (release v1.2.0@24175ffc6dad4fb9bc705348c972bfa13cb0e149)
+Tier baseline: agent-library tiers.json@968b5d82f1504e139b2f297b7bc42428e356f3b2 (release v1.3.0@46a9f0a852440cc8eeda6396e094ac9805c4d82a)
 
 | Local tier | Library tier |
 |------------|--------------|

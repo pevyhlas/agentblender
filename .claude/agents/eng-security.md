@@ -3,7 +3,7 @@
 name: eng-security
 description: AgentBlender Security & Privacy change reviewer. REQUIRED for any change touching the network bind, the code-execution path (scene_exec/replay), secret handling, telemetry emission, or filesystem paths derived from caller input.
 tools: Read, Grep, Glob, Bash, Skill
-model: claude-opus-5-5
+model: claude-opus-5-6
 effort: high
 # prdkit-skill-projection: begin 4
 # prdkit-skill-projection: generated-skills skills: [agentlib:authz-diff, agentlib:secrets-scan]

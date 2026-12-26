@@ -3,7 +3,7 @@
 name: eng-license
 description: AgentBlender license/provenance reviewer. REQUIRED for any new dependency (NuGet/PyPI), any code borrowed from another project, any bundled asset, or changes near the worker/ GPL boundary. MIT open-source target makes this legal risk.
 tools: Read, Grep, Glob, Bash, Skill
-model: claude-opus-5-5
+model: claude-opus-5-6
 effort: high
 # prdkit-skill-projection: begin 4
 # prdkit-skill-projection: generated-skills skills: [agentlib:license-scan]
