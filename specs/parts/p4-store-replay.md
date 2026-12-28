@@ -70,7 +70,12 @@ Git-portable frozen artifacts that need no trust in the transport (R-04, J-03).
 One frozen artifact across a parameter table (R-05, J-02).
 
 - **P4.B-04 Batch**: each variant renders to its own unique default path and the batch returns
-  one contact sheet. Test: `BatchContactSheetTests`, `RemoteBatchTests`.
+  one contact sheet. Render samples and seed are independent of recipe inputs. Positive
+  `recycleEvery` rotates local workers between completed rows, preserving order and the
+  same base. GPU availability and identity are checked again; device changes abort the batch.
+  A partial local batch preserves completed outputs and reports the failed row or sheet,
+  completed count and bounded directory path alongside any existing error hint.
+  Test: `BatchContactSheetTests`, `RemoteBatchTests`, `ProductionRenderTests`.
 
 ## Interface guarantees
 

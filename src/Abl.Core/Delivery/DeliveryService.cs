@@ -31,9 +31,11 @@ public sealed class DeliveryService(AblOptions options, WorkerPool pool, Checkpo
     public const long MaxImageBytes = 64L * 1024 * 1024;
 
     public async Task<DeliveryExportResult> ExportAsync(string name, string destDir, IReadOnlyList<JsonObject> paramTable,
-        string engine, int res, int? samples, int seed, int columns, CancellationToken ct)
+        string engine, int res, int? samples, int seed, int columns, CancellationToken ct,
+        int? width = null, int? height = null)
     {
-        try { return await ExportCoreAsync(name, destDir, paramTable, engine, res, samples, seed, columns, ct).ConfigureAwait(false); }
+        var plan = RenderPlan.Create(res, width, height, engine, samples, seed, limit: 4096);
+        try { return await ExportCoreAsync(name, destDir, paramTable, engine, plan, columns, ct).ConfigureAwait(false); }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
             throw new AblException("io_error", "delivery source/output is unreadable or publication failed",
@@ -43,10 +45,13 @@ public sealed class DeliveryService(AblOptions options, WorkerPool pool, Checkpo
     }
 
     private async Task<DeliveryExportResult> ExportCoreAsync(string name, string destDir, IReadOnlyList<JsonObject> paramTable,
-        string engine, int res, int? samples, int seed, int columns, CancellationToken ct)
+        string engine, RenderPlan plan, int columns, CancellationToken ct)
     {
+        var res = plan.LongEdge;
+        var samples = plan.Samples ?? 16;
+        var seed = plan.Seed;
         if (!DeliveryPayload.Id(name) || paramTable is null || paramTable.Count > 1 || paramTable.Any(row => row is null) ||
-            engine is not ("eevee" or "cycles_cpu" or "cycles_gpu") || res is < 1 or > 4096 || samples is < 1 or > 4096 || seed < 0 || columns != 1 && columns != 3)
+            engine is not ("eevee" or "cycles_cpu" or "cycles_gpu") || columns != 1 && columns != 3)
             throw new AblException("bad_request", "first delivery profile supports one still (zero/one param row), lowercase asset id, res1..4096 and Eevee/Cycles");
         var overlay = paramTable.Count == 0 ? new JsonObject() : paramTable[0].DeepClone().AsObject();
         if (Encoding.UTF8.GetByteCount(overlay.ToJsonString()) > 65536) throw new AblException("bad_request", "parameter row exceeds 64 KiB");
@@ -100,8 +105,8 @@ public sealed class DeliveryService(AblOptions options, WorkerPool pool, Checkpo
                 rendered = await worker.RequestAsync("render", new()
                 {
                     ["engine"] = engine,
-                    ["res"] = res,
-                    ["samples"] = samples ?? 16,
+                    ["res"] = plan.Resolution,
+                    ["samples"] = samples,
                     ["seed"] = seed,
                     ["out"] = rawImage,
                     ["profile"] = true,
@@ -113,7 +118,7 @@ public sealed class DeliveryService(AblOptions options, WorkerPool pool, Checkpo
             await File.WriteAllBytesAsync(imagePath, png, ct);
             File.Delete(rawImage);
             var item = new DeliveryItem(AgdStillDescriptor.ImageName, png.LongLength, AgdStillDescriptor.Hash(png), artifact.BaseCheckpoint,
-                digest, new(name, overlay), new(engine, res, samples ?? 16, seed, "srgb", "straight")
+                digest, new(name, overlay), new(engine, res, samples, seed, "srgb", "straight")
                 {
                     EffectiveSettings = rendered["settings"]?.DeepClone().AsObject()
                         ?? throw new AblException("worker_error", "render profile returned no effective settings"),

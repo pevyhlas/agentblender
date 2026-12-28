@@ -23,7 +23,7 @@ internal static class PublicDeliveryFixture
     private static string Config => AppContext.BaseDirectory.Contains("/Release/") ? "Release" : "Debug";
     public static string CliAssembly => Path.Combine(Root, "src/Abl.Cli/bin", Config, "net10.0/abl.dll");
 
-    public static async Task<JsonObject> ExportAsync(string recipe, string name, string destination)
+    public static async Task<JsonObject> ExportAsync(string recipe, string name, string destination, int width, int height)
     {
         using var listener = new TcpListener(IPAddress.Loopback, 0);
         listener.Start(); var port = ((IPEndPoint)listener.LocalEndpoint).Port; listener.Stop();
@@ -49,34 +49,35 @@ internal static class PublicDeliveryFixture
             await Post("scene_exec", new() { ["session"] = session, ["script"] = recipe });
             await Post("trajectory_freeze", new() { ["session"] = session, ["name"] = name });
             await Post("session_close", new() { ["session"] = session });
-            var exported = await Post("delivery_export", new()
+            var request = new JsonObject
             {
                 ["artifact"] = name,
                 ["out"] = destination,
                 ["engine"] = "cycles_cpu",
-                ["res"] = 64,
                 ["samples"] = 16,
                 ["columns"] = 1,
-            });
+            };
+            if (width == height) request["res"] = width;
+            else
+            {
+                request["width"] = width;
+                request["height"] = height;
+            }
+            var exported = await Post("delivery_export", request);
             await using var mcp = await McpClient.CreateAsync(new HttpClientTransport(new()
             {
                 Endpoint = new Uri($"http://127.0.0.1:{port}/mcp"),
             }));
-            var call = await mcp.CallToolAsync("delivery_export", new Dictionary<string, object?>
-            {
-                ["artifact"] = name,
-                ["out"] = destination,
-                ["engine"] = "cycles_cpu",
-                ["res"] = 64,
-                ["samples"] = 16,
-                ["columns"] = 1,
-            });
+            var call = await mcp.CallToolAsync("delivery_export",
+                request.ToDictionary(kv => kv.Key, kv => (object?)kv.Value));
             Assert.False(call.IsError == true, string.Join(" ", call.Content!.OfType<TextContentBlock>().Select(c => c.Text)));
             Assert.Single(call.Content!.OfType<ImageContentBlock>());
             var textResult = Assert.Single(call.Content!.OfType<TextContentBlock>()).Text;
             var mcpPayload = textResult.Split('\n').Single(line => line.StartsWith("payload:")).Split(':', 2)[1].Trim();
             Assert.NotEqual(exported["payloadDir"]!.GetValue<string>(), mcpPayload);
             Assert.True(Abl.Core.Delivery.DeliveryPayload.Verify(Path.GetDirectoryName(mcpPayload)!).Pass);
+            DeliveryExportTests.AssertSamples(mcpPayload, width, height);
+            if (width != height) return exported; // The square fixture also exercises unrelated CLI error paths.
             using var missing = await http.PostAsync("/api/ops/delivery_verify", new StringContent(
                 new JsonObject { ["payload"] = Path.Combine(destination, "absent-generation") }.ToJsonString(), Encoding.UTF8, "application/json"));
             Assert.Equal(HttpStatusCode.BadRequest, missing.StatusCode);

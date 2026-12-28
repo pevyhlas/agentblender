@@ -24,11 +24,13 @@ stateDiagram-v2
   cause; a second op on a busy session is refused, never interleaved. Test:
   `ExecAtomicityTests`.
 - **P1.B-07 Contained failure**: a crashed or hung worker, or an op past its timeout, is killed
-  and recycled; only its session dies, and it recovers from its last checkpoint. Test:
+  and recycled; only its owning session dies, and it recovers from its last checkpoint.
+  `render_final(isolate=true)` uses a disposable local worker loaded from the head;
+  its failure leaves the interactive session ready. Test:
   `SessionIsolationTests.KilledWorkerIsContainedAndRecoverableWithinTenSeconds`,
   `TimeoutRecycleTests`.
 - **P1.B-08 Temporary render state**: render-request overrides (format, samples, device, seed,
-  denoiser, GPU preferences) are restored before success or an ordinary render error; a failed
+  denoiser, GPU preferences, pass flags and EXR settings) are restored before success or an ordinary render error; a failed
   restoration kills the worker rather than reporting a ready session. Test:
   `RenderStateIsolationTests`.
 - **P1.I-04 Checkpoints open in Blender**: every stored checkpoint loads in a fresh worker.

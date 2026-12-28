@@ -54,6 +54,11 @@ locally, TCP on the Desktop.
 
 ### Exec and journal
 
+The optional [recipe library](../../docs/recipes/README.md) composes plain
+operation source before submission. The journal captures the complete script;
+workers need no installed recipe library at replay time. `tests/test_recipes.py`
+exercises composition, relief geometry and shared-material isolation.
+
 Runs caller code against the open scene (R-01, J-01).
 
 - **P3.B-03 Exec**: `exec` runs a script by path, or inline `source` on a remote worker, with
@@ -83,7 +88,10 @@ Renders on request and owns GPU device detection and selection (R-13, D-17).
 - **P3.B-06 Render**: `render` takes `eevee`, `cycles_gpu`, `cycles_cpu` or `workbench`; any
   other engine is `bad_request` naming the valid set, and the worker keeps serving. With
   `profile` it writes the delivery still (8-bit RGBA PNG, sRGB, Standard view, straight alpha
-  over a transparent film) and reports the effective settings. Every override is restored
+  over a transparent film) and reports the effective settings. `res` accepts a square
+  edge or `[width,height]`. A local working Cycles render can save a full-float EXR
+  with normal, depth and object/material index passes alongside its PNG in one render.
+  Every override is restored
   afterwards (P1.B-08). Test: `RenderErrorTests`, `DeliveryExportTests.DeliveryProfileRestoresEveryOverriddenSetting`,
   `RenderStateIsolationTests`.
 - **P3.B-07 Read-only GPU detection**: `hello` probes OptiX, then Metal, and reports

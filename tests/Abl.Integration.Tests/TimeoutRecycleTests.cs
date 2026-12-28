@@ -22,6 +22,7 @@ public class TimeoutRecycleTests
             RendersDir = Path.Combine(root, "renders"),
             PoolFloor = 0,
             ExecTimeout = TimeSpan.FromSeconds(3), // host-enforced breach point
+            RenderTimeout = TimeSpan.FromMilliseconds(1),
         };
         if (!File.Exists(options.BlenderPath))
         {
@@ -38,6 +39,17 @@ public class TimeoutRecycleTests
         var ct = CancellationToken.None;
         var session = await sessions.OpenAsync("timeout-test", ct);
         var head = session.Head;
+
+        var timeout = await Assert.ThrowsAsync<AblException>(() => sessions.RenderFinalAsync(
+            session.Id, null, "cycles_cpu", 512, 64, null, "wait", 0, ct, passes: true, isolate: true));
+        Assert.Equal("timeout", timeout.Kind);
+        Assert.Empty(Directory.GetFileSystemEntries(options.RendersDir));
+        Assert.Equal(head, Assert.Single(sessions.List()).Head);
+        await sessions.StateAsync(session.Id, "full", ct);
+        var retry = await sessions.RenderFinalAsync(session.Id, null, "cycles_cpu", 32, 1, null,
+            "wait", 0, ct, isolate: true, timeoutSeconds: 30);
+        Assert.True(File.Exists(retry.Path));
+        Assert.Equal(head, retry.SourceCheckpoint);
 
         var error = await Assert.ThrowsAsync<AblException>(
             () => sessions.ExecAsync(session.Id, "import time\ntime.sleep(60)", null, ct));

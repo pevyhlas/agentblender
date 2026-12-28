@@ -204,6 +204,11 @@ catch (AblException ex)
     if (ex.Hint is not null) Console.Error.WriteLine("  hint: " + ex.Hint);
     return 2;
 }
+catch (Exception ex) when (op == "batch_run" && ex is IOException or UnauthorizedAccessException or JsonException)
+{
+    Console.Error.WriteLine("abl: cannot read batch parameters; provide --params-file with a JSON array of objects");
+    return 2;
+}
 catch (Exception ex) when (op == "scene_inspect" && ex is IOException or UnauthorizedAccessException)
 {
     Console.Error.WriteLine("abl: cannot read inspection request; create the JSON file, correct its path or fix file access");
@@ -246,10 +251,35 @@ static JsonObject BuildBody(string op, List<string> positionals, Dictionary<stri
     {
         if (flags.TryGetValue(name, out var values))
         {
+            if (asInt && !int.TryParse(values[^1], out _))
+                throw new UsageException($"--{name} needs a 32-bit integer");
             body[field] = asInt ? int.Parse(values[^1]) : values[^1];
         }
     }
 
+    if (flags.ContainsKey("recycle-every") && op != "batch_run")
+        throw new UsageException("--recycle-every requires batch run");
+    if (flags.ContainsKey("timeout-seconds") && op is not ("render_final" or "batch_run"))
+        throw new UsageException("--timeout-seconds requires render final or batch run");
+    if (op is "scene_preview" or "render_final" or "batch_run" or "delivery_export")
+    {
+        Flag("width", "width", asInt: true);
+        Flag("height", "height", asInt: true);
+    }
+    else if (flags.ContainsKey("width") || flags.ContainsKey("height"))
+        throw new UsageException("--width and --height require scene preview, render final, batch run or delivery export");
+    if (op is "render_final" or "batch_run")
+        Flag("timeout-seconds", "timeoutSeconds", asInt: true);
+    if (flags.ContainsKey("passes"))
+    {
+        if (op is not ("render_final" or "batch_run")) throw new UsageException("--passes requires render final or batch run");
+        body["passes"] = true;
+    }
+    if (flags.ContainsKey("isolate"))
+    {
+        if (op != "render_final") throw new UsageException("--isolate requires render final");
+        body["isolate"] = true;
+    }
     switch (op)
     {
         case "session_open":
@@ -350,6 +380,9 @@ static JsonObject BuildBody(string op, List<string> positionals, Dictionary<stri
                 ? pf[^1]
                 : throw new UsageException("batch run needs --params-file FILE (a JSON array of objects)");
             body["paramTable"] = JsonNode.Parse(File.ReadAllText(tablePath));
+            Flag("samples", "samples", asInt: true);
+            Flag("seed", "seed", asInt: true);
+            Flag("recycle-every", "recycleEvery", asInt: true);
             Flag("res", "res", asInt: true);
             Flag("columns", "columns", asInt: true);
             Flag("engine", "engine");
@@ -476,6 +509,7 @@ static int Render(string op, JsonObject payload)
             return pass ? 0 : 1;
         case "render_final":
             Console.WriteLine(payload["path"]!.GetValue<string>());
+            if (payload["passesPath"] is { } path) Console.WriteLine($"passes {path}");
             Console.WriteLine(
                 $"sidecar {payload["sidecarPath"]} ({payload["durationMs"]} ms, tier {payload["tier"]})");
             PrintDevice(payload);
@@ -483,6 +517,8 @@ static int Render(string op, JsonObject payload)
             break;
         case "batch_run":
             Console.WriteLine($"sheet {payload["contactSheet"]} (tier {payload["tier"]})");
+            if (payload["passesPaths"] is JsonArray paths)
+                foreach (var exr in paths) Console.WriteLine($"passes {exr}");
             PrintDevice(payload);
             PrintFallback(payload);
             foreach (var render in payload["renders"]!.AsArray())
@@ -544,7 +580,7 @@ static (List<string>, Dictionary<string, List<string>>) ParseArgs(string[] rest)
         if (rest[i].StartsWith("--", StringComparison.Ordinal))
         {
             var name = rest[i][2..];
-            var isValueFlag = name is not ("full" or "force" or "json");
+            var isValueFlag = name is not ("full" or "force" or "json" or "passes" or "isolate");
             if (isValueFlag && i + 1 >= rest.Length)
             {
                 throw new UsageException($"--{name} needs a value");
@@ -587,6 +623,7 @@ static void PrintDevice(JsonObject payload)
 
 static void PrintFallback(JsonObject payload)
 {
+    if (payload["localReason"] is { } local) Console.WriteLine($"local route: {local}");
     if (payload["fallbackReason"] is not { } reason) return;
     Console.WriteLine($"fallback {reason}");
     if (reason.GetValue<string>() == "worker_upgrade_required")
@@ -626,7 +663,7 @@ static void PrintUsage()
             Optional camera; geometry/materials/modifiers default false. Limits: 32 objects / 64 points.
             Full contract: docs/scene-inspection.md
           abl scene exec <session> --script FILE [--params JSON]
-          abl scene preview <session> [--size N] [--engine E]
+          abl scene preview <session> [--size N | --width W --height H] [--engine E]
           abl checkpoint save <session> [--tag T]...
           abl checkpoint list [--session S]     abl checkpoint branch <ckpt> [--project P]
           abl checkpoint tag <ckpt> <tag>...    abl checkpoint diff <a> <b>
@@ -635,11 +672,14 @@ static void PrintUsage()
           abl trajectory export <artifact> --out DIR
           abl trajectory import <bundle-dir>
           abl replay run <artifact>
-          abl render final (--session S | --checkpoint C) [--engine E] [--res N]
+          abl render final (--session S | --checkpoint C) [--engine E] [--res N | --width W --height H]
+                           [--passes] [--isolate] [--timeout-seconds N]
                            [--samples N] [--out PATH] [--lease wait|cpu_fallback|fail] [--seed N]
-          abl batch run <artifact> --params-file FILE [--res N] [--columns N] [--engine E]
+          abl batch run <artifact> --params-file FILE [--res N | --width W --height H] [--columns N] [--engine E]
+                        [--samples N] [--seed N] [--passes] [--recycle-every N] [--timeout-seconds N]
+          --passes: local Cycles EXR alongside PNG. --isolate and positive --recycle-every also select local workers.
           abl delivery export <artifact> --out DIR [--params-file FILE] [--engine E]
-                              [--res N] [--samples N] [--seed N] [--columns N]
+                              [--res N | --width W --height H] [--samples N] [--seed N] [--columns N]
           abl delivery list <generation-dir>  abl delivery verify <generation-dir> (offline, no daemon)
                                               [--json] for structured output
         """);

@@ -38,7 +38,8 @@ public static class ApiEndpoints
                     b["request"]?.ToJsonString() ?? "null")), ct),
             ["scene_exec"] = (b, s, t, d, x, ct) => ExecAsync(s, b, ct),
             ["scene_preview"] = async (b, s, t, d, x, ct) => (object)await s.PreviewAsync(
-                Require(b, "session"), Int(b, "size") ?? 512, Str(b, "engine") ?? "eevee", ct),
+                Require(b, "session"), Int(b, "size") ?? 512, Str(b, "engine") ?? "eevee", ct,
+                Int(b, "width"), Int(b, "height")),
             ["checkpoint_save"] = (b, s, t, d, x, ct) => Task.FromResult<object>(new
             {
                 checkpoint = s.SaveCheckpoint(Require(b, "session"), StrList(b, "tags")),
@@ -63,17 +64,20 @@ public static class ApiEndpoints
                 Str(b, "session"), Str(b, "checkpoint"),
                 Str(b, "engine") ?? "cycles_gpu", Int(b, "res") ?? 1024,
                 Int(b, "samples"), Str(b, "out"), Str(b, "lease") ?? "wait",
-                Int(b, "seed") ?? 0, ct),
+                Int(b, "seed") ?? 0, ct, Int(b, "width"), Int(b, "height"),
+                Bool(b, "passes") ?? false, Bool(b, "isolate") ?? false, Int(b, "timeoutSeconds")),
             ["batch_run"] = async (b, s, t, d, x, ct) => (object)await t.BatchAsync(
                 Require(b, "artifact"),
                 ParamTable(b),
                 Int(b, "res") ?? 512, Int(b, "columns") ?? 3,
-                Str(b, "engine") ?? "eevee", ct),
+                Str(b, "engine") ?? "eevee", ct, Int(b, "width"), Int(b, "height"),
+                Bool(b, "passes") ?? false, Int(b, "recycleEvery") ?? 0, Int(b, "samples"), Int(b, "seed") ?? 0,
+                Int(b, "timeoutSeconds")),
             ["delivery_export"] = async (b, s, t, d, x, ct) => (object)await d.ExportAsync(
                 Require(b, "artifact"), Require(b, "out"),
                 OptionalParamTable(b),
                 Str(b, "engine") ?? "cycles_gpu", Int(b, "res") ?? 1024,
-                Int(b, "samples"), Int(b, "seed") ?? 0, Int(b, "columns") ?? 3, ct),
+                Int(b, "samples"), Int(b, "seed") ?? 0, Int(b, "columns") ?? 3, ct, Int(b, "width"), Int(b, "height")),
             ["delivery_list"] = (b, s, t, d, x, ct) =>
                 Task.FromResult<object>(d.List(Require(b, "payload"))),
             ["delivery_verify"] = (b, s, t, d, x, ct) =>
@@ -206,7 +210,7 @@ public static class ApiEndpoints
 
     private static IReadOnlyList<JsonObject> ParamTable(JsonObject body) =>
         body["paramTable"] is JsonArray array
-            ? [.. array.Select(row => row?.AsObject()
+            ? [.. array.Select(row => row as JsonObject
                 ?? throw new AblException("bad_request", "paramTable rows must be objects"))]
             : throw new AblException("bad_request", "batch_run needs a paramTable array");
 
@@ -259,9 +263,13 @@ public static class ApiEndpoints
 
     private static string? Str(JsonObject body, string key) => body[key]?.GetValue<string>();
 
-    private static int? Int(JsonObject body, string key) => body[key]?.GetValue<int>();
+    private static int? Int(JsonObject body, string key) => body[key] is null ? null :
+        body[key] is JsonValue value && value.TryGetValue<int>(out var number)
+            ? number : throw new AblException("bad_request", $"{key} must be a 32-bit integer");
 
-    private static bool? Bool(JsonObject body, string key) => body[key]?.GetValue<bool>();
+    private static bool? Bool(JsonObject body, string key) => body[key] is null ? null :
+        body[key] is JsonValue value && value.TryGetValue<bool>(out var flag)
+            ? flag : throw new AblException("bad_request", $"{key} must be a boolean");
 
     private static string[] StrList(JsonObject body, string key) =>
         body[key] is JsonArray array ? [.. array.Select(n => n!.GetValue<string>())] : [];

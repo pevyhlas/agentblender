@@ -23,7 +23,15 @@ tail of the Python traceback. On an `exec` error the worker MUST first restore i
 reloading the last auto-checkpoint the host names in the request (`recover_to`), preserving
 FR-003 atomicity.
 
-Render-request overrides are temporary: engine, resolution, output path/format (including
+`render.res` is an integer for a square or a two-integer `[width,height]` array.
+Optional `passes_out` is a local EXR path for non-profile Cycles renders. When present
+the host supplies temporary sibling paths for both outputs, publishes them after success,
+and removes the staging directory even if the worker is killed on timeout. The worker
+writes a 32-bit multilayer EXR, saves the PNG from the same Render Result, and echoes
+`passes_out` on success. Remote workers only transfer the PNG; the host selects local
+execution for requests with passes.
+
+Render-request overrides are temporary: engine, resolution, view-layer passes, EXR codec, output path/format (including
 format-coerced color mode/depth), applicable samples/device/seed/denoiser (including
 `denoising_use_gpu`, feature 009) and GPU device preferences are restored before success or an ordinary render error is returned.
 Restoration preserves unset Cycles properties. If restoration fails, the rendering

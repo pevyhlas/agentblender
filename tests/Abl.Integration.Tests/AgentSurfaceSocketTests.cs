@@ -18,6 +18,15 @@ public sealed class AgentSurfaceSocketTests(HostGuardSocketTests.Daemon daemon) 
     private static readonly TimeSpan CliTimeout = TimeSpan.FromSeconds(60);
 
     [Fact]
+    public async Task PreviewRejectsMissingHeightBeforeSessionLookup()
+    {
+        var (code, _, stderr) = await AblCli.RunAsync(
+            daemon.Cli("scene", "preview", "unused", "--width", "96"), CliTimeout);
+        Assert.Equal(1, code);
+        Assert.Contains("width and height together", stderr);
+    }
+
+    [Fact]
     public async Task AC31_InitializeReturnsTheServerInstructions()
     {
         await using var mcp = await McpClient.CreateAsync(new HttpClientTransport(new()

@@ -95,7 +95,7 @@ jobs:
           fi
 
       - name: Worker scripts compile
-        run: python3 -m py_compile worker/*.py
+        run: python3 -m py_compile worker/*.py worker/recipes/*.py
 
       - name: Worker blob storage and integrity regressions
         run: python3 tests/test_blob_transfers.py
@@ -399,6 +399,9 @@ jobs:
           fi
           rm -f "$smoke"
           echo "ABL_BLENDER=$blender" >> "$GITHUB_ENV"
+
+      - name: Portable recipes and Cycles CPU smoke
+        run: python3 tests/test_recipes.py
 
       - name: Restore (locked)
         run: dotnet restore agentblender.slnx --locked-mode

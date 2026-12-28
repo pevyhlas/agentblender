@@ -186,16 +186,43 @@ public class DeliveryExportTests(BlenderFixture fixture)
         // The version string embeds the release build's source revision; the package SHA-256 check in
         // VerifiedAssembly pins the exact build, so only the release version is asserted here.
         Assert.StartsWith("0.3.0+", version.Trim(), StringComparison.Ordinal);
-        // Public producer REST surface, not a missing private authoring step.
-        var exported = await PublicDeliveryFixture.ExportAsync(Recipe, Artifact, Path.Combine(fixture.Root, "public-delivery"));
-        var payload = exported["payloadDir"]!.GetValue<string>();
-        var descriptor = exported["descriptorPath"]!.GetValue<string>();
-        var actualPng = File.ReadAllBytes(Path.Combine(payload, "still.png"));
-        var rgba = PngSampleFixture.Decode64(actualPng);
-        Assert.Equal(new byte[] { 255, 0, 0, 255 }, rgba.AsSpan((32 * 64 + 16) * 4, 4).ToArray());
-        var green = rgba.AsSpan((32 * 64 + 48) * 4, 4).ToArray();
+        await CheckReceiverAsync(cli, mcp, 64, 64);
+        await CheckReceiverAsync(cli, mcp, 96, 48);
+    }
+
+    [Fact(Timeout = 120_000)]
+    public async Task RectangularPublicProducerDecodesIndependentlyWithoutReceiver()
+    {
+        var exported = await PublicDeliveryFixture.ExportAsync(Recipe, Artifact,
+            Path.Combine(fixture.Root, "public-rectangle"), 96, 48);
+        AssertSamples(exported["payloadDir"]!.GetValue<string>(), 96, 48);
+    }
+
+    internal static byte[] AssertSamples(string payload, int width, int height)
+    {
+        var rgba = PngSampleFixture.Decode(File.ReadAllBytes(Path.Combine(payload, "still.png")), width, height);
+        var row = height / 2 * width;
+        var red = rgba.AsSpan((row + width / 4) * 4, 4);
+        // Blender 5.2.1 Cycles CPU quantized this saturated sample to 254 on
+        // Linux x64 and 255 on macOS arm64. Keep opacity and other channels exact.
+        Assert.InRange(red[0], (byte)254, (byte)255);
+        Assert.Equal(0, red[1]);
+        Assert.Equal(0, red[2]);
+        Assert.Equal(255, red[3]);
+        var green = rgba.AsSpan((row + 3 * width / 4) * 4, 4).ToArray();
         Assert.Equal(0, green[0]); Assert.InRange(green[1], (byte)136, (byte)138); Assert.Equal(0, green[2]); Assert.InRange(green[3], (byte)127, (byte)129);
         Assert.Equal(0, rgba[3]);
+        return rgba;
+    }
+
+    private async Task CheckReceiverAsync(string cli, string mcp, int width, int height)
+    {
+        // Public producer REST surface, not a missing private authoring step.
+        var exported = await PublicDeliveryFixture.ExportAsync(Recipe, Artifact,
+            Path.Combine(fixture.Root, $"public-delivery-{width}x{height}"), width, height);
+        var payload = exported["payloadDir"]!.GetValue<string>();
+        var descriptor = exported["descriptorPath"]!.GetValue<string>();
+        var rgba = AssertSamples(payload, width, height);
         foreach (var operation in new[] { "preflight", "verify" })
         {
             var result = JsonNode.Parse(await Run("dotnet", cli, "assets", operation, descriptor, "-f", "json"))!;
@@ -204,7 +231,7 @@ public class DeliveryExportTests(BlenderFixture fixture)
             Assert.False(result["data"]!["provenanceVerified"]!.GetValue<bool>());
             if (operation == "verify") Assert.Equal(AgdStillDescriptor.Hash(rgba), result["data"]!["files"]![0]!["rgbaSha256"]!.GetValue<string>());
         }
-        var receiver = Path.Combine(fixture.Root, "receiver");
+        var receiver = Path.Combine(fixture.Root, $"receiver-{width}x{height}");
         Directory.CreateDirectory(Path.Combine(receiver, "bundle"));
         foreach (var file in Directory.GetFiles(payload)) File.Copy(file, Path.Combine(receiver, "bundle", Path.GetFileName(file)));
         await using var client = await McpClient.CreateAsync(new StdioClientTransport(new()

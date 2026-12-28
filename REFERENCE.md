@@ -125,6 +125,9 @@ abl scene inspect <session> --request inspection.json  # typed selected reads; s
 abl trajectory freeze <session> --name hero-v1 && abl replay run hero-v1
 ```
 
+See the [source recipes](docs/recipes/README.md) for portable operation composition,
+procedural relief meshes and stylized shading.
+
 **Op scripts.** `scene_exec` (`abl scene exec`) runs a Python script inside the session's
 Blender, so `import bpy` (and the other Blender modules) works there. The script reads its
 arguments from the global dict `params`, built from `--params` (a JSON object; `{}` when
@@ -316,6 +319,39 @@ detached daemon so they reach its workers; a listed `DOTNET_*`, `COREHOST_*`, `C
 `ASPNETCORE_*` or `Kestrel__*` name, or `URLS`, `HTTP_PORTS`, `HTTPS_PORTS` or
 `AllowedHosts`, is never passed to the daemon, because it would configure the daemon rather
 than Blender.
+
+**Rectangular renders and passes.** Use `--width W --height H` together to override
+`--res` or preview `--size` (MCP/REST: `width`, `height`). Each edge accepts 1..16384 px,
+or 1..4096 for delivery. Previews scale down proportionally to fit 512 px.
+
+```sh
+abl scene preview SESSION --width 1920 --height 1080
+abl render final --session SESSION --width 1920 --height 1080 --engine cycles_gpu --passes --isolate
+abl batch run crate-v1 --params-file rows.json --width 960 --height 540 --engine cycles_gpu --samples 16 --seed 7 --recycle-every 4 --passes
+abl delivery export crate-v1 --out ~/deliveries --width 1920 --height 1080
+```
+
+`--passes` (`passes=true`) saves a 32-bit multilayer EXR beside each Cycles PNG.
+Assign nonzero `pass_index` values to objects and materials in the recipe for meaningful
+IDs. Channels include Normal XYZ, Depth Z, Object Index and Material Index. The final
+result and sidecar name `passesPath`; a batch lists `passesPaths` in row order.
+
+`--isolate` (`isolate=true`) renders a session head in a disposable local worker.
+A timeout leaves the session usable. `--recycle-every N` (`recycleEvery`) rotates
+local workers between groups of N completed batch rows. Default 0 keeps one worker.
+The batch stops if the GPU changes or a row fails; completed files remain on disk.
+After a local batch has completed at least one row, an error hint identifies the
+failed row (one-based) or contact sheet, the completed count and the output directory
+(last 511 characters for paths longer than 512). File numbering starts at `v00`.
+`samples` and `seed` apply to every render separately from any same-named recipe inputs.
+These three options (`passes`, `isolate`, positive `recycleEvery`) select local execution
+and report `localReason`. Ordinary finals and batches retain desktop routing.
+
+`--timeout-seconds N` (`timeoutSeconds`, 1..86400, default 600) sets the worker
+deadline for a final or for each individual batch render. Lease waits, scene setup,
+transfers and contact-sheet creation have separate deadlines. Set a longer render
+deadline for first-time GPU compilation. `ABL_HTTP_TIMEOUT_SECONDS` still limits the
+entire CLI request when configured.
 
 **GPU and platform.** `--engine cycles_gpu` needs a GPU backend that the worker reports
 in its hello: OptiX, or Metal on a Mac. On a worker without one (for example Linux

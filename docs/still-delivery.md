@@ -22,7 +22,11 @@ Use returned paths; GENERATION is a fresh invocation identity, not "latest selec
 [AgentGraphicDesign](https://github.com/pevyhlas/agentgraphicdesign) (AGD) is a separate companion tool, so the two `agd` steps
 are optional: `abl delivery verify` checks a delivered generation on its own, and the
 layout and limits below describe the payload without AGD.
-MCP `delivery_export(artifact,out,engine,res,samples,paramTable?)` returns paths and
+For a rectangular still use `--width 1920 --height 1080` in place of `--res 64`.
+Pass both edges (1..4096 px each); they override the square shorthand. The receipt
+records the longest edge in `render.res` and the actual dimensions in `framing` and
+`render.effectiveSettings`. EXRs are working outputs only and never enter a delivery.
+MCP `delivery_export(artifact,out,engine,res,samples,paramTable?,width?,height?)` returns paths and
 one contact-sheet preview. `delivery_verify(payload=GENERATION)` / list use the
 completed generation directory despite the historical argument name. CLI verify/list
 run Core directly and do not require a daemon or Blender; export still requires both.
@@ -122,6 +126,21 @@ provenance. Both verify and list apply the same bounded generation checks before
 
 ## Receiver qualification
 
+For a development smoke test, freeze the [stylized recipe](recipes/README.md)
+as `study`, export it with `--width 96 --height 64 --engine cycles_cpu --samples 2`,
+and run `agd assets verify` as above. On a receiver that supports native still
+import (AGD development source, Linux x64), run:
+
+```sh
+agd pixels import study.pixels --descriptor "$generation/payload/artifact.json" \
+  --name Study --layer-name Rendered -f json
+```
+
+Set `generation` to the completed directory returned by the export. Compare
+`data.import.rgbaSha256` with `data.files[0].rgbaSha256` from verification.
+The native working layer uses a different pixel representation and digest.
+This exercise does not qualify a new receiver release.
+
 AB was qualified against one [AgentGraphicDesign](https://github.com/pevyhlas/agentgraphicdesign) receiver build, AGD 0.3.0; this
 section records what the qualification ran against.
 The real-Blender test `PublicStillOutputPassesPinnedCliAndMcpReceiverAndIndependentSamples`
@@ -139,7 +158,9 @@ reproduce. A public AGD release needs a new qualification
 ([inbox](../specs/inbox.md#receiver-qualification-against-agds-public-release)). On a host that
 had those packages, `AGD_CLI`/`AGD_MCP` were set to the tool-install shims (standard `.store`
 layout); the test bypasses the shim after archive/payload verification.
-Without them the test skips rather than asserting adoption, so CI and contributors without AGD
+The optional receiver test covers both the original 64×64 still and a 96×48 still.
+The rectangular producer test also decodes REST and MCP PNGs independently without AGD.
+Without the pinned packages the receiver test skips, so CI and contributors without AGD
 are unaffected. The qualification records actual samples and both receiver protocols; its
 result is in [observed](../specs/observed.md). Qualifying a later AGD release means pinning
 its package hashes here and in the test, then rerunning it.

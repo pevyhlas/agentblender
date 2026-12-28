@@ -91,10 +91,12 @@ public sealed class AblTools(
         [Description("Session id")] string session,
         [Description("Longest edge in px, capped at 512")] int size = 512,
         [Description("eevee (default), cycles_gpu, cycles_cpu or workbench")] string engine = "eevee",
+        [Description("Width and height together override size; fit within 512 px")] int? width = null,
+        [Description("Height in px, requires width")] int? height = null,
         CancellationToken ct = default) =>
         Guard<IEnumerable<ContentBlock>>("scene_preview", session, null, async () =>
         {
-            var preview = await sessions.PreviewAsync(session, size, engine, ct);
+            var preview = await sessions.PreviewAsync(session, size, engine, ct, width, height);
             var bytes = await File.ReadAllBytesAsync(preview.Path, ct);
             return
             [
@@ -198,8 +200,14 @@ public sealed class AblTools(
         [Description("Output path (defaults under the renders dir)")] string? @out = null,
         [Description("GPU lease policy: wait (default), cpu_fallback or fail. cpu_fallback renders cycles_cpu when the GPU is busy or the host has no usable GPU")] string lease = "wait",
         [Description("Render seed")] int seed = 0,
+        [Description("Width and height together override res")] int? width = null,
+        [Description("Height in px, requires width")] int? height = null,
+        [Description("Local Cycles: also write multilayer EXR (normal, depth and object/material indices)")] bool passes = false,
+        [Description("Use a disposable local worker at the checkpoint to protect the session")] bool isolate = false,
+        [Description("Worker render deadline in seconds (1..86400, default 600)")] int? timeoutSeconds = null,
         CancellationToken ct = default) =>
-        Guard("render_final", session, null, () => sessions.RenderFinalAsync(session, checkpoint, engine, res, samples, @out, lease, seed, ct));
+        Guard("render_final", session, null, () => sessions.RenderFinalAsync(session, checkpoint, engine, res, samples, @out, lease, seed, ct,
+            width, height, passes, isolate, timeoutSeconds));
 
     [McpServerTool(Name = "batch_run")]
     [Description("Run a frozen artifact once per param row (rows overlay frozen params), render each variant to disk, and return ONE labeled contact sheet inline. Delegates to the desktop GPU tier when it is reachable (pixels ship back to this host), else runs locally; the serving tier (local|desktop) is reported, and for Cycles engines the batch's `device`.")]
@@ -209,11 +217,19 @@ public sealed class AblTools(
         [Description("Per-variant render resolution")] int res = 512,
         [Description("Contact sheet columns")] int columns = 3,
         [Description("Render engine for variants")] string engine = "eevee",
+        [Description("Width and height together override res")] int? width = null,
+        [Description("Height in px, requires width")] int? height = null,
+        [Description("Local Cycles: also write multilayer EXRs with normal, depth and object/material indices")] bool passes = false,
+        [Description("Positive N selects local workers, rotating after every N completed rows; 0 disables")] int recycleEvery = 0,
+        [Description("Render samples for every row, separate from recipe inputs")] int? samples = null,
+        [Description("Cycles render seed for every row")] int seed = 0,
+        [Description("Worker render deadline per row in seconds (1..86400, default 600)")] int? timeoutSeconds = null,
         CancellationToken ct = default) =>
         Guard<IEnumerable<ContentBlock>>("batch_run", null, null, async () =>
         {
             var rows = ToParamTable(paramTable);
-            var result = await trajectories.BatchAsync(artifact, rows, res, columns, engine, ct);
+            var result = await trajectories.BatchAsync(artifact, rows, res, columns, engine, ct,
+                width, height, passes, recycleEvery, samples, seed, timeoutSeconds);
             var bytes = await File.ReadAllBytesAsync(result.ContactSheet, ct);
             return
             [
@@ -224,7 +240,9 @@ public sealed class AblTools(
                         + (result.Device is { } device ? $"device: {device}\n" : "")
                         + (result.FallbackReason is { } reason ? $"fallback: {reason}\n" : "")
                         + (result.FallbackHint is { } hint ? $"hint: {hint}\n" : "")
-                        + string.Join("\n", result.Renders),
+                        + (result.LocalReason is { } local ? $"local route: {local}\n" : "")
+                        + string.Join("\n", result.Renders)
+                        + (result.PassesPaths is { } paths ? "\n" + string.Join("\n", paths) : ""),
                 },
             ];
         });
@@ -240,6 +258,8 @@ public sealed class AblTools(
         [Description("Sampling count")] int? samples = null,
         [Description("Render seed")] int seed = 0,
         [Description("Contact sheet columns")] int columns = 3,
+        [Description("Width and height together override res (1..4096 px)")] int? width = null,
+        [Description("Height in px, requires width")] int? height = null,
         CancellationToken ct = default) =>
         Guard<IEnumerable<ContentBlock>>("delivery_export", null, null, async () =>
         {
@@ -247,7 +267,7 @@ public sealed class AblTools(
             // of [ {...} ]): reject it, exactly as REST/CLI do — never silently drop the params
             // and ship a single-asset delivery. Only absent/null means "single asset".
             var rows = OptionalParamTable(paramTable);
-            var result = await delivery.ExportAsync(artifact, @out, rows, engine, res, samples, seed, columns, ct);
+            var result = await delivery.ExportAsync(artifact, @out, rows, engine, res, samples, seed, columns, ct, width, height);
             var bytes = await File.ReadAllBytesAsync(result.ContactSheet, ct);
             return
             [

@@ -111,11 +111,21 @@ public static class DeliveryPayload
             item.Render.ColorSpace != "srgb" || item.Render.Alpha != "straight" || item.Render.EffectiveSettings is null ||
             item.Render.Engine is not ("eevee" or "cycles_cpu" or "cycles_gpu") || item.Render.Res is < 1 or > 4096 ||
             item.Render.Samples is null or < 1 or > 4096 || item.Render.Seed < 0 ||
-            item.Framing.Width != item.Render.Res || item.Framing.Height != item.Render.Res)
+            Math.Max(item.Framing.Width, item.Framing.Height) != item.Render.Res ||
+            !MatchesDimensions(item.Framing, item.Render.EffectiveSettings))
             throw Bad("unsupported or incomplete single-still producer receipt");
         if (d.Producer.BlenderPolicy is { } policy && !policy.IsConsistent(d.Producer.BlenderVersion))
             throw Bad("producer receipt Blender policy is inconsistent with its producing version");
         return d;
+    }
+
+    private static bool MatchesDimensions(DeliveryFraming framing, JsonObject settings)
+    {
+        // Legacy square receipts can lack both effective dimensions.
+        if (!settings.ContainsKey("width") && !settings.ContainsKey("height"))
+            return framing.Width == framing.Height;
+        return settings["width"] is JsonValue w && w.TryGetValue<int>(out var width) && width == framing.Width &&
+               settings["height"] is JsonValue h && h.TryGetValue<int>(out var height) && height == framing.Height;
     }
 
     internal static bool Id(string? value) => value is { Length: > 0 and <= 64 } && value[0] is >= 'a' and <= 'z' &&

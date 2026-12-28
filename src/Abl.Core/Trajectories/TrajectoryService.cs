@@ -26,6 +26,10 @@ public sealed record BatchResult(IReadOnlyList<string> Renders, string ContactSh
 {
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public string? FallbackHint => FallbackReason == "worker_upgrade_required" ? WorkerTransfers.UpgradeHint : null;
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public IReadOnlyList<string>? PassesPaths { get; init; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? LocalReason { get; init; }
 }
 
 public sealed record ExportResult(
@@ -179,8 +183,13 @@ public sealed class TrajectoryService(
         int res,
         int columns,
         string engine,
-        CancellationToken ct)
+        CancellationToken ct, int? width = null, int? height = null, bool passes = false,
+        int recycleEvery = 0, int? samples = null, int seed = 0, int? timeoutSeconds = null)
     {
+        var plan = RenderPlan.Create(res, width, height, engine, samples, seed, passes, recycleEvery,
+            timeoutSeconds: timeoutSeconds);
+        if (columns < 1 || columns > 256)
+            throw new AblException("bad_request", "columns must be 1..256");
         var artifact = store.GetFrozen(name)
             ?? throw new AblException("not_found", $"no frozen artifact '{name}'");
         if (paramTable.Count == 0)
@@ -196,7 +205,7 @@ public sealed class TrajectoryService(
         // back to the host's local worker (SC-002). Batch runs on a transient worker either
         // way — no session state is ever at risk.
         string? fallback = null;
-        var routed = await TryBatchOnDesktopAsync(artifact, paramTable, res, columns, engine, outDir,
+        var routed = plan.LocalReason is not null ? null : await TryBatchOnDesktopAsync(artifact, paramTable, plan, columns, engine, outDir,
                 reason => fallback = reason, ct)
             .ConfigureAwait(false);
         if (routed is not null)
@@ -205,6 +214,31 @@ public sealed class TrajectoryService(
         }
 
         var worker = await pool.TakeAsync(ct).ConfigureAwait(false);
+        var initialGpu = worker.Gpu;
+        var completed = 0;
+        AblException WithProgress(AblException error)
+        {
+            if (completed == 0) return error;
+            var failure = completed == paramTable.Count ? "contact sheet" : $"row {completed + 1}";
+            var path = outDir.Length > 512 ? "…" + outDir[^511..] : outDir;
+            path = new string(path.Select(c => char.IsControl(c) ? '?' : c).ToArray());
+            var hint = (error.Hint is null ? "" : error.Hint + "; ") +
+                $"failed {failure}; completed {completed}/{paramTable.Count}; output directory: {path}";
+            return new AblException(error.Kind, error.Message, hint, error.LastCheckpoint, error.WorkerTraceback);
+        }
+        async Task<WorkerHandle> RotateAsync()
+        {
+            await worker.ShutdownAsync().ConfigureAwait(false);
+            await worker.DisposeAsync().ConfigureAwait(false);
+            worker = await pool.TakeAsync(ct).ConfigureAwait(false);
+            var replacement = GpuGuard.Decide(worker.Gpu, engine, null, GpuPath.BatchRun, options.Platform);
+            if (replacement.Kind == GpuDecisionKind.Refuse)
+                throw GpuGuard.Unavailable(replacement, WorkerTier.Local);
+            if (engine == "cycles_gpu" && (initialGpu.Backend != worker.Gpu.Backend ||
+                !initialGpu.Devices.SequenceEqual(worker.Gpu.Devices) || initialGpu.MetalRt != worker.Gpu.MetalRt))
+                throw new AblException("gpu_unavailable", "replacement worker reports a different GPU configuration");
+            return worker;
+        }
         try
         {
             // 009 FR-003: refuse cycles_gpu on a worker without a GPU backend before any
@@ -216,16 +250,20 @@ public sealed class TrajectoryService(
             }
 
             var local = await RunBatchAsync(
-                    worker, artifact, paramTable, res, columns, engine, outDir, gpuLease, WorkerTier.Local,
-                    remoteBasePath: null, ct)
+                    worker, artifact, paramTable, plan, columns, engine, outDir, gpuLease, WorkerTier.Local,
+                    remoteBasePath: null, ct, RotateAsync, count => completed = count)
                 .ConfigureAwait(false);
             return local with { FallbackReason = fallback };
+        }
+        catch (AblException ex) when (completed > 0)
+        {
+            throw WithProgress(ex);
         }
         // Transient worker: convert failures here (inside the telemetry choke point) so the
         // outcome records the real kind — a bad engine reads bad_request, not "error".
         catch (Exception ex) when (WorkerErrors.TryMap(ex, out var mapped, GpuPath.BatchRun, options.Platform))
         {
-            throw mapped;
+            throw WithProgress(mapped);
         }
         finally
         {
@@ -244,7 +282,7 @@ public sealed class TrajectoryService(
     /// session state is ever involved either way.
     /// </summary>
     private async Task<BatchResult?> TryBatchOnDesktopAsync(
-        FrozenArtifact artifact, IReadOnlyList<JsonObject> paramTable, int res, int columns,
+        FrozenArtifact artifact, IReadOnlyList<JsonObject> paramTable, RenderPlan plan, int columns,
         string engine, string outDir, Action<string> fallback, CancellationToken ct)
     {
         if (!desktop.IsConfigured) return null;
@@ -287,7 +325,7 @@ public sealed class TrajectoryService(
             try
             {
                 return await RunBatchAsync(
-                        worker, artifact, paramTable, res, columns, engine, outDir,
+                        worker, artifact, paramTable, plan, columns, engine, outDir,
                         desktop.GpuLease, WorkerTier.Desktop, remoteBasePath, ct)
                     .ConfigureAwait(false);
             }
@@ -357,8 +395,9 @@ public sealed class TrajectoryService(
     /// </summary>
     private async Task<BatchResult> RunBatchAsync(
         WorkerHandle worker, FrozenArtifact artifact, IReadOnlyList<JsonObject> paramTable,
-        int res, int columns, string engine, string outDir, GpuLease lease, WorkerTier tier,
-        string? remoteBasePath, CancellationToken ct)
+        RenderPlan plan, int columns, string engine, string outDir, GpuLease lease, WorkerTier tier,
+        string? remoteBasePath, CancellationToken ct, Func<Task<WorkerHandle>>? rotate = null,
+        Action<int>? progress = null)
     {
         var remote = tier == WorkerTier.Desktop;
         AblTelemetry.SetTier(tier);
@@ -366,10 +405,14 @@ public sealed class TrajectoryService(
         RenderDevice? device = null;
 
         var renders = new List<string>();      // host-side vNN.png — what the caller keeps
+        var passesPaths = plan.Passes ? new List<string>() : null;
         var labels = new List<string>();
         var remoteInputs = new List<string>();  // worker-side paths, inputs to the remote sheet
         for (var i = 0; i < paramTable.Count; i++)
         {
+            ct.ThrowIfCancellationRequested();
+            if (plan.RecycleEvery > 0 && i > 0 && i % plan.RecycleEvery == 0)
+                worker = await rotate!().ConfigureAwait(false);
             if (remote)
             {
                 await worker.RequestAsync(
@@ -388,24 +431,31 @@ public sealed class TrajectoryService(
             }
 
             var outPath = Path.Combine(outDir, $"v{i:D2}.png");
+            var passesPath = plan.Passes ? Path.ChangeExtension(outPath, ".exr") : null;
             using (await lease.TryAcquireAsync(options.RenderTimeout, ct).ConfigureAwait(false)
                 ?? throw new AblException("gpu_busy", "the GPU lease never freed within the render timeout"))
             {
                 var request = new JsonObject
                 {
                     ["engine"] = engine,
-                    ["res"] = res,
+                    ["res"] = plan.Resolution,
+                    ["samples"] = plan.Samples,
+                    ["seed"] = plan.Seed,
+                    ["passes_out"] = passesPath,
                     ["out"] = outPath,
                     ["return_bytes"] = remote && !worker.SupportsBlobChunks,
                     ["return_blob"] = remote && worker.SupportsBlobChunks,
                     ["keep"] = remote,
                 };
-                var response = await worker.RequestAsync("render", request, options.RenderTimeout, ct)
+                var response = await plan.RenderAsync(worker, request, options.RenderTimeout, ct)
                     .ConfigureAwait(false);
-                // One worker and one engine: every variant reports the same configured device.
+                // A single batch cannot claim a single device if it changed mid-run.
                 if (response["device"] is JsonObject reported)
                 {
-                    device = new RenderDevice(reported["backend"]!.GetValue<string>(), reported["name"]?.GetValue<string>());
+                    var current = new RenderDevice(reported["backend"]!.GetValue<string>(), reported["name"]?.GetValue<string>());
+                    if (device is not null && device != current)
+                        throw new AblException("gpu_unavailable", "configured device changed during batch");
+                    device = current;
                 }
 
                 if (remote)
@@ -418,6 +468,8 @@ public sealed class TrajectoryService(
             }
 
             renders.Add(outPath);
+            progress?.Invoke(renders.Count);
+            if (passesPath is not null) passesPaths!.Add(passesPath);
             labels.Add($"v{i} {Compact(paramTable[i])}");
         }
 
@@ -427,7 +479,7 @@ public sealed class TrajectoryService(
             ["inputs"] = new JsonArray([.. (remote ? remoteInputs : renders).Select(p => (JsonNode)p)]),
             ["labels"] = new JsonArray([.. labels.Select(l => (JsonNode)l)]),
             ["columns"] = columns,
-            ["cell"] = Math.Min(res, 256),
+            ["cell"] = Math.Min(plan.LongEdge, 256),
             ["out"] = sheetPath,
             ["return_bytes"] = remote && !worker.SupportsBlobChunks,
             ["return_blob"] = remote && worker.SupportsBlobChunks,
@@ -439,7 +491,8 @@ public sealed class TrajectoryService(
             await WorkerTransfers.WritePixelsAsync(worker, sheetResponse, sheetPath, options.ExecTimeout, ct).ConfigureAwait(false);
         }
 
-        return new BatchResult(renders, sheetPath, tier.ToString().ToLowerInvariant(), Device: device);
+        return new BatchResult(renders, sheetPath, tier.ToString().ToLowerInvariant(), Device: device)
+            { PassesPaths = passesPaths, LocalReason = plan.LocalReason };
     }
 
     private static AblException DesktopAttributed(AblException ex) => new(

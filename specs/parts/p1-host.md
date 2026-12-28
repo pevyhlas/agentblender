@@ -76,7 +76,8 @@ Stages one procedural still per generation for a consuming project (R-08, J-04).
   generation, and a failed, conflicting or cancelled export leaves no partial one. Test:
   `DeliveryExportTests.StillPublishesCompleteSeparatePayloadAndPreservesPriorGeneration`.
 - **P1.B-25 Exact payload**: the payload holds exactly the AGD provided-artifact v1 descriptor
-  and an 8-bit RGBA PNG; the producer receipt, recipe snapshot, replay bundle and contact sheet
+  and an 8-bit RGBA PNG with independently verified width and height (each 1..4096);
+  the producer receipt, recipe snapshot, replay bundle and contact sheet
   sit beside it; new receipt/snapshot pairs record the effective producing Blender support policy
   under the [still contract](../../docs/still-delivery.md#producing-blender-policy); the pinned AGD receiver accepts it. Test:
   `DeliveryExportTests.PublicStillOutputPassesPinnedCliAndMcpReceiverAndIndependentSamples`,
