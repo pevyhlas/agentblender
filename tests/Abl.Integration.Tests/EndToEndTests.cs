@@ -179,6 +179,20 @@ public class EndToEndTests
             Assert.True(new FileInfo(renderPath).Length > 0);
             Assert.True(File.Exists(renderPath + ".json"), "provenance sidecar missing");
 
+            var cli = AblCli.Start("render", "final", "--session", session, "--engine", "cycles_cpu",
+                "--width", "96", "--height", "48", "--passes", "--isolate", "--samples", "1", "--seed", "17",
+                "--timeout-seconds", "60");
+            cli.Environment["ABL_URL"] = $"http://127.0.0.1:{port}";
+            var (code, stdout, stderr) = await AblCli.RunAsync(cli, TimeSpan.FromSeconds(90));
+            Assert.True(code == 0, stderr);
+            var cliPath = stdout.Split('\n')[0].Trim();
+            Assert.Contains($"passes {Path.ChangeExtension(cliPath, ".exr")}", stdout);
+            Assert.True(File.Exists(Path.ChangeExtension(cliPath, ".exr")));
+            using var sidecar = JsonDocument.Parse(File.ReadAllText(cliPath + ".json"));
+            Assert.Equal(96, sidecar.RootElement.GetProperty("width").GetInt32());
+            Assert.Equal(48, sidecar.RootElement.GetProperty("height").GetInt32());
+            Assert.Equal(17, sidecar.RootElement.GetProperty("seed").GetInt32());
+
             // FR-008: batch — renders on disk, ONE contact sheet inline.
             var batch = await client.CallToolAsync(
                 "batch_run",
@@ -192,7 +206,10 @@ public class EndToEndTests
                         new Dictionary<string, object?> { ["size"] = 2.0 },
                         new Dictionary<string, object?> { ["size"] = 2.5 },
                     },
-                    ["res"] = 96,
+                    ["width"] = 96,
+                    ["height"] = 48,
+                    ["samples"] = 1,
+                    ["recycleEvery"] = 2,
                     ["columns"] = 2,
                 },
                 cancellationToken: ct);

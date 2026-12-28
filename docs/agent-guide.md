@@ -69,6 +69,9 @@ same arguments and results.
 
 ## The working loop
 
+For runnable examples of mesh construction and shading, start with the
+[relief and stylization recipes](recipes/README.md).
+
 1. `session_open` gives you a warm Blender session for a project.
 2. Change the scene with `scene_exec` (a Python script that runs inside Blender, imports `bpy`
    and reads its arguments from the global dict `params`; see Op scripts in the
@@ -88,6 +91,18 @@ same arguments and results.
 
 Final renders, batch outputs and deliveries go to disk and come back as paths. Do not read
 them back into context; use the preview or the contact sheet to judge them.
+
+For a wide or tall canvas, send the same `width` and `height` to preview and final.
+Preview fits the longer edge to at most 512 px. On local Cycles jobs, `passes=true`
+also saves one multilayer EXR for downstream compositing. Set object and material
+`pass_index` values in the recipe to identify them in those channels.
+
+For a long local GPU batch, set `recycleEvery` to the number of rows a worker should
+complete before it exits. Keep `samples` and `seed` on the batch request; entries in
+`paramTable` only reach the script. Use `isolate=true` on a local `render_final` to
+render from the checkpoint in a disposable worker. If that render times out, retry
+with fewer samples on the same session. For an ordinary session-worker timeout,
+branch from the `lastCheckpoint` in the error. See the [render options](../REFERENCE.md).
 
 ## Handing a still to AGD
 

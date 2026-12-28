@@ -48,6 +48,9 @@ public class RenderStateIsolationTests(BlenderFixture fixture)
             "engine": s.render.engine,
             "resolution": [s.render.resolution_x, s.render.resolution_y, s.render.resolution_percentage],
             "path": s.render.filepath,
+            "passes": [[v.use_pass_normal, v.use_pass_z, v.use_pass_material_index, v.use_pass_object_index]
+                       for v in s.view_layers],
+            "exr": [s.render.image_settings.media_type, s.render.image_settings.exr_codec],
             "image": [s.render.image_settings.file_format, s.render.image_settings.color_mode,
                       s.render.image_settings.color_depth, s.render.image_settings.compression,
                       s.render.image_settings.quality],
@@ -80,6 +83,7 @@ public class RenderStateIsolationTests(BlenderFixture fixture)
     [Theory(Timeout = 180_000)]
     [InlineData("preview")]
     [InlineData("final")]
+    [InlineData("passes")]
     [InlineData("eevee-final")]
     [InlineData("workbench-final")]
     [InlineData("failed-final")]
@@ -108,14 +112,14 @@ public class RenderStateIsolationTests(BlenderFixture fixture)
                     : operation == "workbench-final" ? "workbench"
                     : operation == "gpu-final" ? "cycles_gpu" : "cycles_cpu";
                 var render = await fixture.Sessions.RenderFinalAsync(session.Id, null, engine, 32, 1,
-                    null, "wait", 123, default);
+                    null, "wait", 123, default, passes: operation == "passes");
                 Assert.True(new FileInfo(render.Path).Length > 0);
                 Assert.Equal("local", render.Tier);
             }
             else
             {
                 var error = await Assert.ThrowsAsync<AblException>(() => fixture.Sessions.RenderFinalAsync(
-                    session.Id, null, "cycles_cpu", 32, 1, null, "wait", 123, default));
+                    session.Id, null, "cycles_cpu", 32, 1, null, "wait", 123, default, passes: true));
                 Assert.Equal("exec_failed", error.Kind);
                 Assert.Equal(initial.Checkpoint, error.LastCheckpoint);
                 Assert.Equal("ready", Assert.Single(fixture.Sessions.List(), s => s.Id == session.Id).State);

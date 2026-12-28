@@ -5,6 +5,13 @@ D-06, D-17
 
 Shares the local GPU between renders and answers every GPU request honestly (R-13, J-05).
 
+On CLI, REST and MCP an optional `width`, `height` pair overrides the square `res`
+(`size` for previews). Both edges are required together. Previews fit the requested
+aspect within 512 px, rounding to whole pixels. Test: `ProductionRenderTests`.
+`timeoutSeconds` on a final or batch bounds each worker render request (1..86400,
+default 600). A timeout stops the batch before another row runs; other deadlines
+remain independent. Test: `TimeoutRecycleTests`, `ProductionRenderTests`.
+
 - **P1.B-21 Single-slot GPU lease**: one render on the local GPU at a time; a caller waits for
   the lease or accepts the CPU (`lease=cpu_fallback`), recorded as `device.fallback`. Test:
   `GpuLeaseTests`.

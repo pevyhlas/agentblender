@@ -41,6 +41,9 @@ Decides on the host which tier serves a job (R-07).
 
 - **P5.B-01 Routing**: interactive ops and replay always run locally; `render_final` and
   `batch_run` prefer the desktop when configured and the cached probe says reachable.
+  `passes=true`, `isolate=true` or positive `recycleEvery` intentionally select local
+  workers. `localReason` identifies this choice separately from bringup `fallbackReason`.
+  Rectangular PNG renders use the ordinary transfer protocol. Test: `ProductionRenderTests`.
   Test: `RemoteWorkerTests.RoutesRenderToDesktopThenFallsBackToLocal`,
   `RemoteBatchTests.RoutesBatchToDesktopThenFallsBackToLocal`.
 - **P5.B-02 Bringup fallback**: when the desktop is unreachable, rejects the token, times out

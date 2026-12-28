@@ -1,3 +1,4 @@
+using System.Buffers.Binary;
 using System.Net;
 using System.Text.Json.Nodes;
 using Abl.Core;
@@ -68,11 +69,16 @@ public class RemoteBatchTests(BlenderFixture fixture)
         // sheet ship back to the host's disk.
         var trajectories = RemoteTrajectories($"127.0.0.1:{port}", Token);
         var onDesktop = await trajectories.BatchAsync(
-            "remote-batch-desktop", table, res: 64, columns: 2, engine: "eevee", ct);
+            "remote-batch-desktop", table, res: 64, columns: 2, engine: "eevee", ct, width: 96, height: 48);
 
         Assert.Equal("desktop", onDesktop.Tier);
         Assert.Equal(3, onDesktop.Renders.Count);
-        Assert.All(onDesktop.Renders, p => Assert.True(new FileInfo(p).Length > 0, $"{p} has no pixels"));
+        Assert.All(onDesktop.Renders, p =>
+        {
+            var png = File.ReadAllBytes(p);
+            Assert.Equal(96, BinaryPrimitives.ReadInt32BigEndian(png.AsSpan(16)));
+            Assert.Equal(48, BinaryPrimitives.ReadInt32BigEndian(png.AsSpan(20)));
+        });
         Assert.True(new FileInfo(onDesktop.ContactSheet).Length > 0, "the remote contact sheet should ship back");
         var outDir = Path.GetDirectoryName(onDesktop.ContactSheet)!;
         Assert.Equal(4, Directory.GetFiles(outDir, "*.png").Length); // 3 variants + 1 sheet
@@ -88,7 +94,7 @@ public class RemoteBatchTests(BlenderFixture fixture)
         }
 
         var onLocal = await trajectories.BatchAsync(
-            "remote-batch-desktop", table, res: 64, columns: 2, engine: "eevee", ct);
+            "remote-batch-desktop", table, res: 64, columns: 2, engine: "eevee", ct, width: 96, height: 48);
         Assert.Equal("local", onLocal.Tier);
         Assert.Equal("desktop_unavailable", onLocal.FallbackReason);
         Assert.Equal(3, onLocal.Renders.Count);

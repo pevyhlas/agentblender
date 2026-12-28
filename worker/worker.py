@@ -249,12 +249,15 @@ def _capture_render_settings(scene, engine):
     properties = [
         (scene.render, ("engine", "resolution_x", "resolution_y",
                         "resolution_percentage", "filepath"), False),
-        (scene.render.image_settings, ("file_format", "color_mode", "color_depth"), False),
+        (scene.render.image_settings, ("media_type", "file_format", "color_mode", "color_depth", "exr_codec"), False),
         (scene.render, ("film_transparent", "use_border", "use_crop_to_border", "pixel_aspect_x", "pixel_aspect_y", "dither_intensity"), False),
         (scene.display_settings, ("display_device",), True),
         (scene.view_settings, ("view_transform", "look", "exposure", "gamma", "use_curve_mapping"), True),
         (scene.render.image_settings, ("color_management",), True),
     ]
+    for layer in scene.view_layers:
+        properties.append((layer, ("use_pass_normal", "use_pass_z", "use_pass_object_index",
+                                   "use_pass_material_index"), False))
     if engine in ("cycles_gpu", "cycles_cpu"):
         properties.append((scene.cycles, ("device", "samples", "seed", "denoiser"), True))
         if hasattr(scene.cycles, "denoising_use_gpu"):
@@ -317,6 +320,10 @@ def op_render(req):
 
 
 def _render(req, scene, engine, started):
+    passes_out = req.get("passes_out")
+    if passes_out and (engine not in ("cycles_gpu", "cycles_cpu") or req.get("profile")
+                       or req.get("return_bytes") or req.get("return_blob")):
+        raise OpError("bad_request", "passes require a local Cycles working render")
     scene.render.engine = ENGINES[engine]
 
     res = req.get("res", 512)
@@ -324,6 +331,8 @@ def _render(req, scene, engine, started):
     scene.render.resolution_x = int(res_x)
     scene.render.resolution_y = int(res_y)
     scene.render.resolution_percentage = 100
+    scene.render.use_border = False
+    scene.render.use_crop_to_border = False
 
     samples = req.get("samples")
     is_cycles = engine in ("cycles_gpu", "cycles_cpu")
@@ -363,6 +372,7 @@ def _render(req, scene, engine, started):
     else:
         out = req["out"]
     scene.render.filepath = out
+    scene.render.image_settings.media_type = "IMAGE"
     scene.render.image_settings.file_format = "PNG"
 
     # Delivery profile (feature 004 / FR-001): emit an AGD Mode-A still — 8-bit RGBA, sRGB,
@@ -388,8 +398,31 @@ def _render(req, scene, engine, started):
         scene.render.pixel_aspect_y = 1
         scene.render.dither_intensity = 0
 
-    bpy.ops.render.render(write_still=True)
+    if passes_out:
+        # Render once, then save the same result as a color-managed beauty PNG.
+        # Both paths are staged and cleaned by the host, even on a hard worker kill.
+        for layer in scene.view_layers:
+            layer.use_pass_normal = layer.use_pass_z = True
+            layer.use_pass_object_index = layer.use_pass_material_index = True
+        image = scene.render.image_settings
+        mode, depth = image.color_mode, image.color_depth
+        image.media_type = "MULTI_LAYER_IMAGE"
+        image.file_format = "OPEN_EXR_MULTILAYER"
+        image.color_depth = "32"
+        image.exr_codec = "ZIP"
+        scene.render.filepath = passes_out
+        if "FINISHED" not in bpy.ops.render.render(write_still=True):
+            raise OpError("render_failed", "Cycles render cancelled")
+        image.media_type = "IMAGE"
+        image.file_format = "PNG"
+        image.color_mode, image.color_depth = mode, depth
+        scene.render.filepath = out
+        bpy.data.images["Render Result"].save_render(out, scene=scene)
+    elif "FINISHED" not in bpy.ops.render.render(write_still=True):
+        raise OpError("render_failed", "render cancelled")
     result = {"duration_ms": round((time.monotonic() - started) * 1000, 1), "out": out}
+    if passes_out:
+        result["passes_out"] = passes_out
     if device is not None:
         # Configured and checked before the render (plan D4), outside `settings`.
         result["device"] = device

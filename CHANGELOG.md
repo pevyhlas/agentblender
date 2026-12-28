@@ -2,6 +2,12 @@
 
 ## Unreleased — first public release (fresh history)
 
+The [source recipes](docs/recipes/README.md) include self-contained operations
+for procedural relief and stylized shading. They run in a fresh Blender session.
+Previews, finals, batches and still deliveries accept rectangular dimensions.
+Local Cycles jobs can write EXR data passes alongside the PNG. Heavy jobs can
+use isolated finals, batch worker recycling and explicit render deadlines.
+
 First public release of AgentBlender under the MIT License. The repository starts from a
 fresh history; earlier development history is not published. Lifecycle: experimental. The
 public surface and storage, bundle and delivery formats may change in any 0.x release, with no

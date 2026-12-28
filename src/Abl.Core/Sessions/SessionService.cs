@@ -14,7 +14,7 @@ namespace Abl.Core.Sessions;
 
 public sealed record ExecResult(JsonObject StateDelta, double DurationMs, string Checkpoint);
 
-public sealed record PreviewResult(string Path, double DurationMs, string Engine, int Size);
+public sealed record PreviewResult(string Path, double DurationMs, string Engine, int Size, int Width, int Height);
 
 /// <summary>
 /// A final render: pixels on disk, provenance in the sidecar. <see cref="Device"/> is the
@@ -28,6 +28,10 @@ public sealed record RenderResult(
 {
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public string? FallbackHint => FallbackReason == "worker_upgrade_required" ? WorkerTransfers.UpgradeHint : null;
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? PassesPath { get; init; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? LocalReason { get; init; }
 }
 
 /// <summary>
@@ -227,12 +231,12 @@ public sealed class SessionService(
     // --- previews & renders (FR-004/005/011) ---
 
     public async Task<PreviewResult> PreviewAsync(
-        string id, int size, string engine, CancellationToken ct)
+        string id, int size, string engine, CancellationToken ct, int? width = null, int? height = null)
     {
+        var plan = RenderPlan.Create(size, width, height, engine, preview: true);
         AblTelemetry.SetTier(WorkerTier.Local);
         var session = Find(id);
         using var scope = session.EnterOp(() => KillSession(session));
-        size = Math.Min(size, 512); // FR-004: previews never exceed 512px
         // 009 FR-003: the guard runs before the lease, so a refusal never waits for it.
         var decision = GpuGuard.Decide(session.Worker.Gpu, engine, null, GpuPath.ScenePreview, options.Platform);
         if (decision.Kind == GpuDecisionKind.Refuse)
@@ -245,10 +249,11 @@ public sealed class SessionService(
         var response = await GuardedAsync(session, "render", new JsonObject
         {
             ["engine"] = engine,
-            ["res"] = size,
+            ["res"] = plan.Resolution,
             ["out"] = outPath,
         }, options.RenderTimeout, ct, GpuPath.ScenePreview).ConfigureAwait(false);
-        return new PreviewResult(outPath, response["duration_ms"]?.GetValue<double>() ?? 0, engine, size);
+        return new PreviewResult(outPath, response["duration_ms"]?.GetValue<double>() ?? 0, engine,
+            plan.LongEdge, plan.Width, plan.Height);
     }
 
     public async Task<RenderResult> RenderFinalAsync(
@@ -260,20 +265,35 @@ public sealed class SessionService(
         string? outPath,
         string leaseMode,
         int seed,
-        CancellationToken ct)
+        CancellationToken ct, int? width = null, int? height = null, bool passes = false, bool isolate = false,
+        int? timeoutSeconds = null)
     {
+        var plan = RenderPlan.Create(res, width, height, engine, samples, seed, passes, timeoutSeconds: timeoutSeconds);
+        if (leaseMode is not ("wait" or "fail" or "cpu_fallback"))
+            throw new AblException("bad_request", "lease must be wait, fail or cpu_fallback");
+        if (passes && outPath is not null && !outPath.EndsWith(".png", StringComparison.OrdinalIgnoreCase))
+            throw new AblException("bad_request", "passes requires a .png output path");
+        if (outPath is not null)
+        {
+            if (string.IsNullOrWhiteSpace(outPath) || outPath.Contains('\0') || Path.EndsInDirectorySeparator(outPath))
+                throw new AblException("bad_request", "out must name a file");
+            outPath = Path.GetFullPath(outPath);
+        }
         if (sessionId is not null)
         {
             var session = Find(sessionId);
             using var scope = session.EnterOp(() => KillSession(session));
+            if (isolate)
+                return await RenderCheckpointAsync(session.Head, engine, plan, outPath, leaseMode, true, ct)
+                    .ConfigureAwait(false);
 
             // FR-004: prefer the desktop for this heavy op, rendering from the session's
             // (checkpointed) head. The worker restores temporary render overrides.
             // Desktop unavailability/bringup failure falls back to the local worker;
             // desktop render failures are surfaced without affecting that local worker.
             string? fallback = null;
-            var routed = await TryRenderOnDesktopAsync(
-                session.Head, engine, res, samples, outPath, leaseMode, seed, reason => fallback = reason, ct).ConfigureAwait(false);
+            var routed = passes ? null : await TryRenderOnDesktopAsync(
+                session.Head, engine, plan, outPath, leaseMode, reason => fallback = reason, ct).ConfigureAwait(false);
             if (routed is not null)
             {
                 return routed;
@@ -282,7 +302,7 @@ public sealed class SessionService(
             try
             {
                 return await RenderOnWorkerAsync(
-                        session.Worker, session.Head, engine, res, samples, outPath, leaseMode, seed, ct,
+                        session.Worker, session.Head, engine, plan, outPath, leaseMode, ct,
                         gpuLease, WorkerTier.Local, fallback)
                     .ConfigureAwait(false);
             }
@@ -296,10 +316,15 @@ public sealed class SessionService(
 
         var hash = ResolveCheckpoint(
             checkpointRef ?? throw new AblException("bad_request", "render_final needs a session or a checkpoint"));
+        return await RenderCheckpointAsync(hash, engine, plan, outPath, leaseMode, isolate, ct).ConfigureAwait(false);
+    }
 
+    private async Task<RenderResult> RenderCheckpointAsync(string hash, string engine, RenderPlan plan,
+        string? outPath, string leaseMode, bool isolate, CancellationToken ct)
+    {
         string? checkpointFallback = null;
-        var desktopResult = await TryRenderOnDesktopAsync(
-            hash, engine, res, samples, outPath, leaseMode, seed, reason => checkpointFallback = reason, ct).ConfigureAwait(false);
+        var desktopResult = isolate || plan.Passes ? null : await TryRenderOnDesktopAsync(
+            hash, engine, plan, outPath, leaseMode, reason => checkpointFallback = reason, ct).ConfigureAwait(false);
         if (desktopResult is not null)
         {
             return desktopResult;
@@ -312,7 +337,7 @@ public sealed class SessionService(
                     "load", new JsonObject { ["path"] = store.ObjectPath(hash) }, options.ExecTimeout, ct)
                 .ConfigureAwait(false);
             return await RenderOnWorkerAsync(
-                    worker, hash, engine, res, samples, outPath, leaseMode, seed, ct, gpuLease, WorkerTier.Local, checkpointFallback)
+                    worker, hash, engine, plan, outPath, leaseMode, ct, gpuLease, WorkerTier.Local, checkpointFallback, isolate)
                 .ConfigureAwait(false);
         }
         // A transient pooled worker (disposed+replenished below): convert its failures to
@@ -340,8 +365,8 @@ public sealed class SessionService(
     /// so no session state is ever involved either way.
     /// </summary>
     private async Task<RenderResult?> TryRenderOnDesktopAsync(
-        string sourceCheckpoint, string engine, int res, int? samples, string? outPath,
-        string leaseMode, int seed, Action<string> fallback, CancellationToken ct)
+        string sourceCheckpoint, string engine, RenderPlan plan, string? outPath,
+        string leaseMode, Action<string> fallback, CancellationToken ct)
     {
         if (!desktop.IsConfigured) return null;
         if (!await desktop.ProbeAvailableAsync(ct).ConfigureAwait(false))
@@ -381,7 +406,7 @@ public sealed class SessionService(
             try
             {
                 return await RenderOnWorkerAsync(
-                        worker, sourceCheckpoint, engine, res, samples, outPath, leaseMode, seed, ct,
+                        worker, sourceCheckpoint, engine, plan, outPath, leaseMode, ct,
                         desktop.GpuLease, WorkerTier.Desktop)
                     .ConfigureAwait(false);
             }
@@ -456,15 +481,13 @@ public sealed class SessionService(
         WorkerHandle worker,
         string sourceCheckpoint,
         string engine,
-        int res,
-        int? samples,
+        RenderPlan plan,
         string? outPath,
         string leaseMode,
-        int seed,
         CancellationToken ct,
         GpuLease lease,
         WorkerTier tier,
-        string? fallbackReason = null)
+        string? fallbackReason = null, bool isolate = false)
     {
         AblTelemetry.SetTier(tier);
 
@@ -481,6 +504,8 @@ public sealed class SessionService(
         outPath ??= Path.Combine(
             options.RendersDir, $"{DateTime.UtcNow:yyyyMMdd-HHmmss}-{sourceCheckpoint[..12]}-{Guid.NewGuid():N}.png");
         Directory.CreateDirectory(Path.GetDirectoryName(outPath)!);
+        var passesPath = plan.Passes ? Path.ChangeExtension(outPath, ".exr") : null;
+        var localReason = isolate ? "isolate" : plan.LocalReason;
 
         // plan D7: device.fallback records why a cpu_fallback request rendered on the CPU.
         string? deviceFallback = null;
@@ -509,9 +534,10 @@ public sealed class SessionService(
             JsonObject Request(string renderEngine) => new()
             {
                 ["engine"] = renderEngine,
-                ["res"] = res,
-                ["samples"] = samples,
-                ["seed"] = seed,
+                ["res"] = plan.Resolution,
+                ["passes_out"] = passesPath,
+                ["samples"] = plan.Samples,
+                ["seed"] = plan.Seed,
                 ["out"] = outPath,
                 ["return_bytes"] = remote && !worker.SupportsBlobChunks,
                 ["return_blob"] = remote && worker.SupportsBlobChunks,
@@ -523,7 +549,7 @@ public sealed class SessionService(
             JsonObject response;
             try
             {
-                response = await worker.RequestAsync("render", Request(engine), options.RenderTimeout, ct)
+                response = await plan.RenderAsync(worker, Request(engine), options.RenderTimeout, ct)
                     .ConfigureAwait(false);
             }
             // plan D7: the worker's device check failed although its hello reported a backend.
@@ -536,7 +562,7 @@ public sealed class SessionService(
                 hold = null;
                 engine = "cycles_cpu";
                 deviceFallback = "gpu_unavailable";
-                response = await worker.RequestAsync("render", Request(engine), options.RenderTimeout, ct)
+                response = await plan.RenderAsync(worker, Request(engine), options.RenderTimeout, ct)
                     .ConfigureAwait(false);
             }
 
@@ -557,9 +583,11 @@ public sealed class SessionService(
             var sidecar = new JsonObject
             {
                 ["engine"] = engine,
-                ["res"] = res,
-                ["samples"] = samples,
-                ["seed"] = seed,
+                ["res"] = plan.Resolution,
+                ["width"] = plan.Width,
+                ["height"] = plan.Height,
+                ["samples"] = plan.Samples,
+                ["seed"] = plan.Seed,
                 ["sourceCheckpoint"] = sourceCheckpoint,
                 ["tier"] = tier.ToString().ToLowerInvariant(),
                 ["fallbackReason"] = fallbackReason,
@@ -572,9 +600,12 @@ public sealed class SessionService(
                 sidecar["device"] = JsonSerializer.SerializeToNode(device, JsonSerializerOptions.Web);
             }
 
+            if (passesPath is not null) sidecar["passesPath"] = passesPath;
+            if (localReason is not null) sidecar["localReason"] = localReason;
             await File.WriteAllTextAsync(sidecarPath, sidecar.ToJsonString(), ct).ConfigureAwait(false);
             return new RenderResult(
-                outPath, sidecarPath, duration, sourceCheckpoint, tier.ToString().ToLowerInvariant(), fallbackReason, device);
+                outPath, sidecarPath, duration, sourceCheckpoint, tier.ToString().ToLowerInvariant(), fallbackReason, device)
+                { PassesPath = passesPath, LocalReason = localReason };
         }
         finally
         {

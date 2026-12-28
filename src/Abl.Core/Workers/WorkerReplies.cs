@@ -65,6 +65,8 @@ internal static class WorkerReplies
             case "render":
                 Number(reply, "duration_ms");
                 Pixels(request, reply);
+                if (request["passes_out"] is { } path && !JsonNode.DeepEquals(path, reply["passes_out"]))
+                    throw Bad("missing or inconsistent EXR path");
                 RenderDevice(request, reply, helloBackend);
                 if (request["profile"]?.GetValue<bool>() == true)
                 {
@@ -78,8 +80,8 @@ internal static class WorkerReplies
                             settings["transparent"] is not JsonValue transparent || !transparent.TryGetValue<bool>(out var alpha) || !alpha ||
                             settings["border"] is not JsonValue border || !border.TryGetValue<bool>(out var cropped) || cropped ||
                             settings["crop"] is not JsonValue crop || !crop.TryGetValue<bool>(out var trim) || trim ||
-                            Integer(settings, "width", 4096) != request["res"]!.GetValue<int>() ||
-                            Integer(settings, "height", 4096) != request["res"]!.GetValue<int>() || Integer(settings, "percentage") != 100 ||
+                            Integer(settings, "width", 4096) != (request["res"] is JsonArray w ? w[0] : request["res"])!.GetValue<int>() ||
+                            Integer(settings, "height", 4096) != (request["res"] is JsonArray h ? h[1] : request["res"])!.GetValue<int>() || Integer(settings, "percentage") != 100 ||
                             settings["exposure"]?.GetValue<double>() != 0 || settings["gamma"]?.GetValue<double>() != 1 ||
                             settings["dither"]?.GetValue<double>() != 0 || settings["pixelAspect"] is not JsonArray aspect || aspect.Count != 2 ||
                             aspect[0]?.GetValue<double>() != 1 || aspect[1]?.GetValue<double>() != 1)
