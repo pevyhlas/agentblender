@@ -202,7 +202,13 @@ public class DeliveryExportTests(BlenderFixture fixture)
     {
         var rgba = PngSampleFixture.Decode(File.ReadAllBytes(Path.Combine(payload, "still.png")), width, height);
         var row = height / 2 * width;
-        Assert.Equal(new byte[] { 255, 0, 0, 255 }, rgba.AsSpan((row + width / 4) * 4, 4).ToArray());
+        var red = rgba.AsSpan((row + width / 4) * 4, 4);
+        // Blender 5.2.1 Cycles CPU quantized this saturated sample to 254 on
+        // Linux x64 and 255 on macOS arm64. Keep opacity and other channels exact.
+        Assert.InRange(red[0], (byte)254, (byte)255);
+        Assert.Equal(0, red[1]);
+        Assert.Equal(0, red[2]);
+        Assert.Equal(255, red[3]);
         var green = rgba.AsSpan((row + 3 * width / 4) * 4, 4).ToArray();
         Assert.Equal(0, green[0]); Assert.InRange(green[1], (byte)136, (byte)138); Assert.Equal(0, green[2]); Assert.InRange(green[3], (byte)127, (byte)129);
         Assert.Equal(0, rgba[3]);
