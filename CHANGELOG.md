@@ -1,6 +1,11 @@
 # Changelog
 
-## Unreleased — 0.3.0-preview.1 candidate
+## Unreleased — 1.0.0-experimental.1 candidate
+
+`recipe_study` compares named relief variants in a private session, freezes
+the chosen settings and verifies an optional still delivery. The existing worker
+protocol and bundle format remain unchanged. The MCP host uses SDK 2.5.0 with
+three optional Skills. Use `abl recipe guide` for offline guidance.
 
 Session, scene execution/preview, trajectory freeze, final render and batch CLI
 responses support `--json`. Batches include ordered variant timings and grid positions.
@@ -15,7 +20,7 @@ use isolated finals, batch worker recycling and explicit render deadlines.
 
 First public release of AgentBlender under the MIT License. The repository starts from a
 fresh history; earlier development history is not published. Lifecycle: experimental. The
-public surface and storage, bundle and delivery formats may change in any 0.x release, with no
+public surface and storage, bundle and delivery formats may change during preview, with no
 migration promise.
 
 Included: warm headless Blender workers with per-agent session isolation, the checkpoint

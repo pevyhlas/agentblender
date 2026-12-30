@@ -44,6 +44,8 @@ public static class GpuGuard
     /// <summary>The hint for the paths without a <c>lease</c> parameter.</summary>
     public const string EngineHint = "pass engine=cycles_cpu or engine=eevee";
 
+    public const string StudyHint = "set render.engine to cycles_cpu, remove select and expected, then compare again and use the new revision";
+
     /// <summary>Appended to every hint on a macOS (arm64) host: the likely cause and where to diagnose it.</summary>
     public const string MacSuffix = "; on macOS a daemon started inside an agent sandbox cannot see Metal, see abl doctor gpu.backend";
 

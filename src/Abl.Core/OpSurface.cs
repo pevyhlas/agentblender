@@ -27,6 +27,7 @@ public static class OpSurface
         "replay_run",
         "render_final",
         "batch_run",
+        "recipe_study",
         "delivery_export",
         "delivery_list",
         "delivery_verify",

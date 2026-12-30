@@ -28,6 +28,7 @@ public static class VerbMap
             [("replay", "run")] = "replay_run",
             [("render", "final")] = "render_final",
             [("batch", "run")] = "batch_run",
+            [("recipe", "study")] = "recipe_study",
             [("delivery", "export")] = "delivery_export",
             [("delivery", "list")] = "delivery_list",
             [("delivery", "verify")] = "delivery_verify",

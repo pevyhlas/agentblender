@@ -17,6 +17,94 @@ namespace Abl.Integration.Tests;
 /// </summary>
 public sealed partial class DaemonLifecycleTests
 {
+    [Fact]
+    public async Task TruncatedStudyStreamPreservesProgressAndReportsTransportFailure()
+    {
+        var file = Path.Combine(PrivateDir("studies"), "study.json");
+        await File.WriteAllTextAsync(file, Core.Trajectories.RecipeStudy.Example);
+        using var limit = new CancellationTokenSource(TimeSpan.FromSeconds(30));
+        using var listener = new System.Net.Sockets.TcpListener(System.Net.IPAddress.Loopback, _port);
+        listener.Start();
+        var pending = RunAsync(["recipe", "study", "--request", file, "--json"]);
+        using (var client = await listener.AcceptTcpClientAsync(limit.Token))
+        {
+            await using var stream = client.GetStream();
+            using var reader = new StreamReader(stream);
+            var size = 0;
+            while (await reader.ReadLineAsync(limit.Token) is { Length: > 0 } line)
+                if (line.StartsWith("Content-Length:", StringComparison.OrdinalIgnoreCase))
+                    size = int.Parse(line.Split(':')[1], System.Globalization.CultureInfo.InvariantCulture);
+            Assert.InRange(size, 1, 16384);
+            Assert.Equal(size, await reader.ReadBlockAsync(new char[size], limit.Token));
+            const string first = "{\"progress\":{\"completed\":[\"shield.warm\"]}}\n";
+            var response = "HTTP/1.1 200 OK\r\nContent-Type: application/x-ndjson\r\nTransfer-Encoding: chunked\r\n\r\n" +
+                $"{first.Length:x}\r\n{first}\r\n"; // Disconnect without the terminating zero chunk.
+            await stream.WriteAsync(System.Text.Encoding.ASCII.GetBytes(response), limit.Token);
+        }
+        var result = await pending;
+        Assert.Equal(1, result.Code);
+        Assert.Empty(result.Stdout);
+        Assert.Contains("shield.warm", result.Stderr);
+        Assert.Contains("study response interrupted", result.Stderr);
+    }
+
+    [Fact]
+    public async Task PruneRejectsStudyDryRunBeforeConnecting()
+    {
+        using var listener = new System.Net.Sockets.TcpListener(System.Net.IPAddress.Loopback, _port);
+        listener.Start();
+        foreach (var flags in new[] { "--force --dry-run", "--dry-run --force", "--dry-run true --force" })
+        {
+            var result = await RunAsync(["checkpoint", "prune", .. flags.Split(' ')],
+                new() { ["ABL_HTTP_TIMEOUT_SECONDS"] = "2" });
+            Assert.False(listener.Pending());
+            Assert.Equal(2, result.Code);
+            Assert.Contains("--dry-run", result.Stderr);
+        }
+        Assert.Equal(2, (await RunAsync(["checkpoint", "prune", "--force", "--dry-run=true", "--json"],
+            new() { ["ABL_HTTP_TIMEOUT_SECONDS"] = "2" })).Code);
+        Assert.False(listener.Pending());
+    }
+
+    [Fact(Timeout = 120_000)]
+    public async Task StudyPlanMatchesOverAllThreeSurfacesWithoutOpeningASession()
+    {
+        var (startCode, _, error) = await RunAsync(["daemon", "start", "--json", "--timeout", "60"]);
+        Assert.True(startCode == 0, error);
+        var request = JsonNode.Parse(Core.Trajectories.RecipeStudy.Example)!.AsObject();
+        var file = Path.Combine(PrivateDir("studies"), "study.json");
+        await File.WriteAllTextAsync(file, request.ToJsonString());
+        foreach (var flag in new[] { "--dryrun", "--dry-run --dry-run", "--material brass" })
+            Assert.Equal(2, (await RunAsync(["recipe", "study", "--request", file, .. flag.Split(' '), "--json"])).Item1);
+        var (exit, stdout, stderr) = await RunAsync(["recipe", "study", "--request", file, "--dry-run", "--json"]);
+        Assert.True(exit == 0, stderr);
+        request["dryRun"] = true;
+        using var http = new HttpClient { BaseAddress = new Uri($"http://127.0.0.1:{_port}") };
+        using var response = await http.PostAsync("/api/ops/recipe_study", Json(new JsonObject { ["request"] = request }));
+        var rest = JsonNode.Parse(await response.Content.ReadAsStringAsync());
+        Assert.True(JsonNode.DeepEquals(rest, JsonNode.Parse(stdout)));
+        await using var mcp = await McpClient.CreateAsync(new HttpClientTransport(new() { Endpoint = new Uri(http.BaseAddress, "/mcp") }));
+        var call = await mcp.CallToolAsync("recipe_study", new Dictionary<string, object?> { ["request"] = request });
+        var text = Assert.IsType<ModelContextProtocol.Protocol.TextContentBlock>(Assert.Single(call.Content)).Text;
+        Assert.True(JsonNode.DeepEquals(rest, JsonNode.Parse(text)), text);
+        var resources = await mcp.ListResourcesAsync();
+        Assert.Equal(3, resources.Count(r => r.Uri.StartsWith("skill://abl-", StringComparison.Ordinal)));
+        await using var other = await McpClient.CreateAsync(new HttpClientTransport(new() { Endpoint = new Uri(http.BaseAddress, "/mcp") }));
+        foreach (var (key, body) in Core.Trajectories.RecipeStudy.Guide)
+        {
+            var resource = await other.ReadResourceAsync($"skill://{key}/SKILL.md");
+            var entry = Assert.Single(resource.Contents);
+            var md = entry is ModelContextProtocol.Protocol.TextResourceContents content ? content.Text :
+                System.Text.Encoding.UTF8.GetString(((ModelContextProtocol.Protocol.BlobResourceContents)entry).Blob.Span);
+            Assert.Contains(body, md);
+        }
+        using var sessions = await http.PostAsync("/api/ops/session_list", Json([]));
+        Assert.Empty(JsonNode.Parse(await sessions.Content.ReadAsStringAsync())!["items"]!.AsArray());
+        var refused = await mcp.CallToolAsync("recipe_study", new Dictionary<string, object?> { ["request"] = request, ["dryRun"] = true });
+        Assert.True(refused.IsError);
+        Assert.StartsWith("bad_request:", Assert.IsType<ModelContextProtocol.Protocol.TextContentBlock>(Assert.Single(refused.Content)).Text);
+    }
+
     [Fact(Timeout = 120_000)]
     public async Task DaemonStatusIsOneObjectOverMcpRestAndCliAndCarriesNoTokenValue()
     {

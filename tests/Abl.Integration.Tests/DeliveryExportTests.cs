@@ -143,7 +143,7 @@ public class DeliveryExportTests(BlenderFixture fixture)
     /// 009 T009 (plan D12): the render reply's <c>device</c> sits outside its <c>settings</c>,
     /// so a <c>cycles_gpu</c> delivery (the default engine) leaves the receipt unchanged: the
     /// receipt's <c>render</c> keys, its effective settings and the recipe snapshot's
-    /// <c>render</c> match a golden list, with no device key anywhere. It needs a GPU backend
+    /// <c>render</c> match a golden list. Device evidence is separate from those fields. It needs a GPU backend
     /// (<c>OptixQualification</c>; the hosted lane has no GPU and excludes it).
     /// </summary>
     [Fact(Timeout = 180_000)]
@@ -174,6 +174,8 @@ public class DeliveryExportTests(BlenderFixture fixture)
         Assert.Equal(goldenSettings, Keys(render["effectiveSettings"]));
         var snapshot = JsonNode.Parse(await File.ReadAllTextAsync(Path.Combine(generation, "recipe-snapshot.json")))!;
         Assert.Equal(goldenSettings, Keys(snapshot["render"]));
+        Assert.Equal("optix", result.Device!.Backend);
+        Assert.Equal("optix", snapshot["device"]!["backend"]!.GetValue<string>());
     }
 
     [RealAgdFact(Timeout = 240_000)]

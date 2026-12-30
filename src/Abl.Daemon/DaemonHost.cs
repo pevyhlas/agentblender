@@ -12,6 +12,7 @@ using Abl.Core.Workers;
 using Abl.Daemon.Api;
 using Abl.Daemon.Tools;
 using ModelContextProtocol.Protocol;
+using ModelContextProtocol.Extensions.Skills;
 using OpenTelemetry.Metrics;
 using OpenTelemetry.Resources;
 using OpenTelemetry.Trace;
@@ -71,14 +72,32 @@ public static class DaemonHost
         builder.Services.AddSingleton<DeliveryService>();
         builder.Services.AddSingleton<DaemonStatus>();
 
+#pragma warning disable MCPEXP005 // Optional SDK Skills extension; guidance also available offline.
         builder.Services
             // 008 FR-013 (plan D3): when to use AgentBlender and when AgentGraphicDesign.
             .AddMcpServer(server => server.ServerInstructions = AgentGuidance.ServerInstructions)
             .WithHttpTransport()
+            .WithSkillPackages(RecipeStudy.Guide.Select(pair => McpServerSkillPackage.Create(
+                [McpServerSkillFile.FromText("SKILL.md", $"---\nname: {pair.Key}\ndescription: {pair.Value.Split('.')[0]}.\n---\n\n{pair.Value}\n")])))
+#pragma warning restore MCPEXP005
             .WithRequestFilters(filters => filters.AddCallToolFilter(next => async (context, cancellation) =>
             {
                 // Check the retained JSON element before typed binding erases repeated keys.
                 // Other tools retain their current binding and error contracts.
+                if (context.Params?.Name == "recipe_study" &&
+                    (context.Params.Arguments is not { } args || !args.ContainsKey("request") ||
+                     args.Keys.Any(k => k is not ("request" or "out")) ||
+                     args.TryGetValue("out", out var output) && output.ValueKind != System.Text.Json.JsonValueKind.String))
+                {
+                    var error = new AblException("bad_request", "expected request and optional out");
+                    try
+                    {
+                        await Abl.Core.Telemetry.AblTelemetry.RunAsync<object>("recipe_study", null, null,
+                            () => Task.FromException<object>(error));
+                    }
+                    catch (AblException) { /* Map the measured rejection below. */ }
+                    return new CallToolResult { IsError = true, Content = [new TextContentBlock { Text = error.Kind + ": " + error.Message }] };
+                }
                 if (context.Params?.Name == "scene_inspect")
                 {
                     try

@@ -23,7 +23,13 @@ public sealed class ProductionStudyTests
             new JsonObject { ["scale"] = "50%", ["gain"] = -2.5 }, 256));
         Assert.Equal("v10", TrajectoryService.VariantLabel(10, row, 40));
         Assert.Equal("v12", TrajectoryService.VariantLabel(12, row, 38));
-        Assert.Empty(TrajectoryService.VariantLabel(12, row, 37));
+        Assert.Equal("12", TrajectoryService.VariantLabel(12, row, 37));
+        for (var width = 32; width <= 37; width++)
+        {
+            var ids = Enumerable.Range(0, 12).Select(i => TrajectoryService.VariantLabel(i, row, width)).ToArray();
+            Assert.Equal(12, ids.Distinct().Count());
+            Assert.All(ids, id => Assert.Equal(2, id.Length));
+        }
         Assert.Empty(TrajectoryService.VariantLabel(0, row, 1));
         for (var width = 1; width <= 256; width++)
         {

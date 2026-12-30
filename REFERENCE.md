@@ -11,7 +11,7 @@ product assets (hero models, prop families, icon sets) for consumer projects.
 > **Experimental.** One maintainer builds AgentBlender and uses it on a few projects. It may
 > not fit your project, platform or agent harness. The core pipeline works and is tested, but
 > the public surface, the storage, bundle and delivery formats and the setup flow can still
-> change in any 0.x release, with no migration promise; each [CHANGELOG](CHANGELOG.md) entry
+> change during experimental releases, with no migration promise; each [CHANGELOG](CHANGELOG.md) entry
 > says what changed and how to upgrade. There are no published packages yet; build from
 > source.
 
@@ -86,6 +86,12 @@ cd agentblender
 dotnet restore agentblender.slnx --locked-mode
 dotnet build agentblender.slnx -warnaserror
 ```
+
+## Named studies
+
+`abl recipe guide [--json]` provides the installed example and three skills.
+`abl recipe study --request FILE [--dry-run] [--json] [--out DIR]` maps to
+`recipe_study` over REST and MCP. See [settings and revision guards](docs/agent-guide.md#named-relief-studies).
 
 ## Run it
 

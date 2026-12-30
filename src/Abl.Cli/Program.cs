@@ -8,6 +8,7 @@ using Abl.Core.Delivery;
 using Abl.Core.Telemetry;
 using Abl.Core.Sessions;
 using Abl.Core.Store;
+using Abl.Core.Trajectories;
 
 // `abl` — thin CLI over the daemon's REST surface (one POST /api/ops/<op> per verb).
 // No business logic here: build the body, post, render the terse output form.
@@ -25,6 +26,16 @@ if (args is ["--version"])
     return 0;
 }
 
+if (args is ["recipe", "guide"])
+{
+    foreach (var skill in RecipeStudy.Guide) Console.WriteLine($"{skill.Key}: {skill.Value}");
+    return 0;
+}
+if (args is ["recipe", "guide", "--json"])
+{
+    Console.WriteLine(JsonSerializer.Serialize(new { skills = RecipeStudy.Guide, example = JsonNode.Parse(RecipeStudy.Example) }));
+    return 0;
+}
 if (args is ["--version", "--json"])
 {
     // 008 FR-014: the package's version, supported Blender line and packaged worker digest.
@@ -106,6 +117,22 @@ Console.CancelKeyPress += cancelHandler;
 
 try
 {
+    if (op != "recipe_study" && args.Skip(2).Contains("--dry-run"))
+        throw new UsageException($"--dry-run is unsupported for {args[0]} {args[1]}");
+    if (op == "checkpoint_prune" && args.Skip(2).Any(arg => arg is not ("--force" or "--json")))
+        throw new UsageException("checkpoint prune accepts only --force and --json");
+    if (op == "recipe_study")
+    {
+        var seen = new HashSet<string>();
+        for (var i = 2; i < args.Length; i++)
+        {
+            var flag = args[i];
+            if (flag is not ("--json" or "--dry-run" or "--request" or "--out") || !seen.Add(flag))
+                throw new UsageException("recipe study accepts --request FILE, --out DIR, --dry-run and --json once each");
+            if (flag is "--request" or "--out" && (++i == args.Length || args[i].StartsWith("--", StringComparison.Ordinal)))
+                throw new UsageException($"{flag} needs a value");
+        }
+    }
     var (positionals, flags) = ParseArgs(args.Skip(2).ToArray());
     var body = BuildBody(op, positionals, flags);
     if (op is "delivery_verify" or "delivery_list")
@@ -137,11 +164,51 @@ try
         ? url
         : $"http://127.0.0.1:{AblConfig.Resolve(ConfigInputs.FromProcess()).Options.Port}";
     using var http = CliHttp.Create(baseUrl, Environment.GetEnvironmentVariable("ABL_HTTP_TIMEOUT_SECONDS"));
-    using var response = await http.PostAsync(
-        $"/api/ops/{op}",
-        new StringContent(body.ToJsonString(), Encoding.UTF8, "application/json"), cancellation.Token);
-
-    var raw = await response.Content.ReadAsStringAsync(cancellation.Token);
+    using var request = new HttpRequestMessage(HttpMethod.Post, $"/api/ops/{op}")
+    {
+        Content = new StringContent(body.ToJsonString(), Encoding.UTF8, "application/json")
+    };
+    var stream = op == "recipe_study";
+    if (stream) request.Headers.Accept.ParseAdd("application/x-ndjson");
+    // ResponseHeadersRead releases HttpClient's timer after the headers. Keep the
+    // caller's deadline active while the daemon streams completed rows.
+    using var deadline = CancellationTokenSource.CreateLinkedTokenSource(cancellation.Token);
+    if (stream) deadline.CancelAfter(http.Timeout);
+    using var response = await http.SendAsync(request,
+        stream ? HttpCompletionOption.ResponseHeadersRead : HttpCompletionOption.ResponseContentRead, deadline.Token);
+    string raw;
+    var success = response.IsSuccessStatusCode;
+    if (stream && response.Content.Headers.ContentType?.MediaType == "application/x-ndjson")
+    {
+        using var reader = new StreamReader(await response.Content.ReadAsStreamAsync(deadline.Token));
+        while (true)
+        {
+            var line = await reader.ReadLineAsync(deadline.Token);
+            if (line == null)
+            {
+                Console.Error.WriteLine("abl: study stream ended before the final result; inspect the last completed row");
+                return 1;
+            }
+            JsonObject? frame;
+            try { frame = JsonNode.Parse(line) as JsonObject; }
+            catch (JsonException) { frame = null; }
+            if (frame?["progress"] is JsonObject progress)
+            {
+                Console.Error.WriteLine(progress.ToJsonString());
+                continue;
+            }
+            if (frame?["status"] is not JsonValue status || !status.TryGetValue<int>(out var code) ||
+                frame["result"] is not JsonObject result)
+            {
+                Console.Error.WriteLine("abl: daemon returned an invalid study frame");
+                return 1;
+            }
+            success = success && code == 200;
+            raw = result.ToJsonString();
+            break;
+        }
+    }
+    else raw = await response.Content.ReadAsStringAsync(deadline.Token);
     JsonObject? payload = null;
     try
     {
@@ -171,9 +238,9 @@ try
     }
 
     if (flags.ContainsKey("json") && OperationJson.Supports(op))
-        return OperationJson.Write(payload, response.IsSuccessStatusCode, Console.Out, Console.Error);
+        return OperationJson.Write(payload, success, Console.Out, Console.Error);
 
-    if (!response.IsSuccessStatusCode)
+    if (!success)
     {
         foreach (var line in CliText.ErrorLines(payload))
         {
@@ -206,6 +273,17 @@ catch (AblException ex)
     Console.Error.WriteLine($"abl: {ex.Kind}: {ex.Message}");
     if (ex.Hint is not null) Console.Error.WriteLine("  hint: " + ex.Hint);
     return 2;
+}
+catch (Exception ex) when (op == "recipe_study" && baseUrl == null &&
+    ex is IOException or UnauthorizedAccessException or JsonException or DecoderFallbackException)
+{
+    Console.Error.WriteLine("abl: cannot read UTF-8 study request");
+    return 2;
+}
+catch (IOException) when (op == "recipe_study")
+{
+    Console.Error.WriteLine("abl: study response interrupted; inspect the last completed row before retrying");
+    return 1;
 }
 catch (Exception ex) when (op == "batch_run" && ex is IOException or UnauthorizedAccessException or JsonException)
 {
@@ -311,6 +389,24 @@ static JsonObject BuildBody(string op, List<string> positionals, Dictionary<stri
                 body["params"] = JsonNode.Parse(pj[^1]);
             }
 
+            break;
+        case "recipe_study":
+            if (!flags.TryGetValue("request", out var studyPath))
+                throw new UsageException("recipe study needs --request FILE; see abl recipe guide");
+            using (var input = File.OpenRead(studyPath[^1]))
+            {
+                var bytes = new byte[RecipeStudy.MaxBytes + 1];
+                var length = input.ReadAtLeast(bytes, bytes.Length, throwOnEndOfStream: false);
+                var json = new UTF8Encoding(false, true).GetString(bytes, 0, length);
+                RecipeStudy.Parse(json);
+                body["request"] = JsonNode.Parse(json);
+                if (flags.ContainsKey("dry-run")) body["request"]!["dryRun"] = true;
+            }
+            if (flags.TryGetValue("out", out var studyOut))
+            {
+                if (string.IsNullOrWhiteSpace(studyOut[^1])) throw new UsageException("--out needs a directory");
+                body["out"] = Path.GetFullPath(studyOut[^1]);
+            }
             break;
         case "scene_inspect":
             Pos(0, "session");
@@ -523,6 +619,9 @@ static int Render(string op, JsonObject payload)
             PrintDevice(payload);
             PrintFallback(payload);
             break;
+        case "recipe_study":
+            Console.WriteLine(payload.ToJsonString());
+            break;
         case "batch_run":
             Console.WriteLine($"sheet {payload["contactSheet"]} (tier {payload["tier"]})");
             if (payload["passesPaths"] is JsonArray paths)
@@ -588,7 +687,7 @@ static (List<string>, Dictionary<string, List<string>>) ParseArgs(string[] rest)
         if (rest[i].StartsWith("--", StringComparison.Ordinal))
         {
             var name = rest[i][2..];
-            var isValueFlag = name is not ("full" or "force" or "json" or "passes" or "isolate");
+            var isValueFlag = name is not ("full" or "force" or "json" or "passes" or "isolate" or "dry-run");
             if (isValueFlag && i + 1 >= rest.Length)
             {
                 throw new UsageException($"--{name} needs a value");
@@ -649,6 +748,9 @@ static void PrintUsage()
                                                 discover Blender, check paths, merge them into the config file
           abl doctor [--json] [--quick] [--check ID]   diagnose this host (exit 1 when a check fails)
           abl mcp config --client claude|opencode [--json]   print the MCP client entry (writes nothing)
+          abl recipe guide                       show installed study examples and limits
+          abl recipe study --request FILE [--dry-run] [--json] [--out DIR]
+                                                compare variants or deliver a selected still
 
           abl config show [--json]              effective configuration, each key with its source
           abl config path [--json]              where the config file is looked for

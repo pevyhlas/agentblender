@@ -185,7 +185,8 @@ public sealed class TrajectoryService(
         int columns,
         string engine,
         CancellationToken ct, int? width = null, int? height = null, bool passes = false,
-        int recycleEvery = 0, int? samples = null, int seed = 0, int? timeoutSeconds = null)
+        int recycleEvery = 0, int? samples = null, int seed = 0, int? timeoutSeconds = null, Func<int, Task>? progress = null,
+        Action<string>? outputDirectory = null)
     {
         var plan = RenderPlan.Create(res, width, height, engine, samples, seed, passes, recycleEvery,
             timeoutSeconds: timeoutSeconds);
@@ -201,13 +202,14 @@ public sealed class TrajectoryService(
         // Created by RunBatchAsync, so a gpu_unavailable refusal leaves no empty directory.
         var outDir = Path.Combine(
             options.RendersDir, "batch", $"{name}-{DateTime.UtcNow:yyyyMMdd-HHmmss}-{Guid.NewGuid():N}");
+        outputDirectory?.Invoke(outDir);
 
         // FR-004 (T005b): prefer the desktop for this heavy fan-out; a bringup failure falls
         // back to the host's local worker (SC-002). Batch runs on a transient worker either
         // way — no session state is ever at risk.
         string? fallback = null;
         var routed = plan.LocalReason is not null ? null : await TryBatchOnDesktopAsync(artifact, paramTable, plan, columns, engine, outDir,
-                reason => fallback = reason, ct)
+                reason => fallback = reason, ct, progress)
             .ConfigureAwait(false);
         if (routed is not null)
         {
@@ -252,7 +254,7 @@ public sealed class TrajectoryService(
 
             var local = await RunBatchAsync(
                     worker, artifact, paramTable, plan, columns, engine, outDir, gpuLease, WorkerTier.Local,
-                    remoteBasePath: null, ct, RotateAsync, count => completed = count)
+                    remoteBasePath: null, ct, RotateAsync, count => { completed = count; return progress?.Invoke(count) ?? Task.CompletedTask; })
                 .ConfigureAwait(false);
             return local with { FallbackReason = fallback };
         }
@@ -284,7 +286,7 @@ public sealed class TrajectoryService(
     /// </summary>
     private async Task<BatchResult?> TryBatchOnDesktopAsync(
         FrozenArtifact artifact, IReadOnlyList<JsonObject> paramTable, RenderPlan plan, int columns,
-        string engine, string outDir, Action<string> fallback, CancellationToken ct)
+        string engine, string outDir, Action<string> fallback, CancellationToken ct, Func<int, Task>? progress)
     {
         if (!desktop.IsConfigured) return null;
         if (!await desktop.ProbeAvailableAsync(ct).ConfigureAwait(false))
@@ -327,7 +329,7 @@ public sealed class TrajectoryService(
             {
                 return await RunBatchAsync(
                         worker, artifact, paramTable, plan, columns, engine, outDir,
-                        desktop.GpuLease, WorkerTier.Desktop, remoteBasePath, ct)
+                        desktop.GpuLease, WorkerTier.Desktop, remoteBasePath, ct, progress: progress)
                     .ConfigureAwait(false);
             }
             catch (OperationCanceledException) when (ct.IsCancellationRequested)
@@ -398,7 +400,7 @@ public sealed class TrajectoryService(
         WorkerHandle worker, FrozenArtifact artifact, IReadOnlyList<JsonObject> paramTable,
         RenderPlan plan, int columns, string engine, string outDir, GpuLease lease, WorkerTier tier,
         string? remoteBasePath, CancellationToken ct, Func<Task<WorkerHandle>>? rotate = null,
-        Action<int>? progress = null)
+        Func<int, Task>? progress = null)
     {
         var remote = tier == WorkerTier.Desktop;
         AblTelemetry.SetTier(tier);
@@ -473,7 +475,7 @@ public sealed class TrajectoryService(
             }
 
             renders.Add(outPath);
-            progress?.Invoke(renders.Count);
+            if (progress != null) await progress(renders.Count).ConfigureAwait(false);
             if (passesPath is not null) passesPaths!.Add(passesPath);
             labels.Add(VariantLabel(i, paramTable[i], Math.Min(plan.LongEdge, 256)));
         }
@@ -567,7 +569,7 @@ public sealed class TrajectoryService(
         // Keep complete fields within the cell even when the canvas extends beyond it.
         var capacity = cell < 14 ? 0 : 1 + (cell - 14) / 12;
         var id = $"v{index}";
-        if (capacity < id.Length) return "";
+        if (capacity < id.Length) return capacity == id.Length - 1 ? id[1..] : "";
         var label = id;
         foreach (var (key, value) in parameters)
         {

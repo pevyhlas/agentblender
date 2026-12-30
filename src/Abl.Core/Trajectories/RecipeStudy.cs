@@ -1,0 +1,175 @@
+using System.Security.Cryptography;
+using System.Text;
+using System.Text.Json;
+using System.Text.Json.Nodes;
+using System.Text.Json.Serialization;
+using System.Text.RegularExpressions;
+using Abl.Core.Delivery;
+using Abl.Core.Rendering;
+using Abl.Core.Sessions;
+
+namespace Abl.Core.Trajectories;
+
+public sealed record StudyVariant(string Key, string Material, string View = "icon",
+    string Lighting = "soft", string Profile = "rounded");
+public sealed record StudyRender(string Engine = "cycles_cpu", int Seed = 7, int Samples = 8, int Res = 256);
+public sealed record StudyRequest(string Study, string Recipe, string Style, StudyVariant[] Variants,
+    StudyRender Render, string? Select = null, string? Expected = null, bool DryRun = false, int Version = 1);
+public sealed record StudyRow(string Target, int Row, int Column, StudyVariant Settings, string[] Deviations);
+public sealed record StudyProgress(string[] Completed, string Artifact, string? LastCheckpoint, string Output);
+public sealed record StudyResult(string Revision, string RecipeVersion, StudyRender Render, StudyRow[] Index,
+    string? Selection, string? Artifact = null, string? Checkpoint = null, BatchResult? Batch = null,
+    DeliveryExportResult? Delivery = null, DeliveryVerifyResult? Verification = null)
+{
+    public string Evidence => Artifact == null ? "missing: dry run" :
+        "Checked before rendering: orthographic scale, camera and light position, light energy and size, finish inputs and relief thickness. Standard sRGB. Silhouette and artistic fit require review.";
+}
+
+/// <summary>One project-owned request; no daemon selection state or mutable recipe search path.</summary>
+public static partial class RecipeStudy
+{
+    public const int MaxBytes = 16384;
+    public const string Example = """
+        {"version":1,"study":"shield","recipe":"relief","style":"inventory","variants":[{"key":"warm","material":"brass"},{"key":"cool","material":"slate"},{"key":"matte","material":"clay"}],"render":{"engine":"cycles_cpu","seed":7,"samples":8,"res":256}}
+        """;
+    public static readonly IReadOnlyDictionary<string, string> Guide = new Dictionary<string, string>
+    {
+        ["abl-study"] = "Compare relief finishes with recipe_study. Send request: " + Example +
+            " Use dryRun:true to inspect settings. Choose 1..12 variants; material brass/clay/slate/plain, view icon/study/raised, lighting soft/raking/broad, profile rounded/cut/low. Use 32..512 px, 1..64 samples, up to 67108864 pixel samples. Stop when one target has a clear silhouette at the intended size and fits the set.",
+        ["abl-select"] = "Keep the original request in the project. Set select to a target such as shield.cool and expected to the returned revision. Run recipe_study again. Review any preset deviations. A stale revision requires a new comparison.",
+        ["abl-deliver"] = "Call recipe_study with the selected request and a separate out directory. Retain the completed generation including replay-source. Check verification.pass. Receiver decoding and visual approval remain separate."
+    };
+
+    private static readonly JsonSerializerOptions Strict = new()
+    {
+        PropertyNamingPolicy = JsonNamingPolicy.CamelCase,
+        UnmappedMemberHandling = JsonUnmappedMemberHandling.Disallow,
+        AllowDuplicateProperties = false,
+        RespectNullableAnnotations = true,
+        RespectRequiredConstructorParameters = true,
+        MaxDepth = 8,
+    };
+
+    [GeneratedRegex(@"\A[A-Za-z_][A-Za-z0-9_-]{0,47}\z")]
+    private static partial Regex Key();
+
+    private static readonly string Source = string.Join("\n\n",
+        new[] { "relief", "presets", "studio", "tile", "study_evidence" }.Select(name =>
+        {
+            using var reader = new StreamReader(typeof(RecipeStudy).Assembly.GetManifestResourceStream($"Recipe.{name}.py")!);
+            return reader.ReadToEnd().ReplaceLineEndings("\n");
+        }));
+
+    private static string Digest(string value) => Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(value)));
+    private static AblException Invalid(string message) => new("bad_request", message);
+
+    public static StudyRequest Parse(string json)
+    {
+        if (json.Length > MaxBytes || Encoding.UTF8.GetByteCount(json) > MaxBytes)
+            throw Invalid("study exceeds 16 KiB");
+        try
+        {
+            return JsonSerializer.Deserialize<StudyRequest>(json, Strict) ?? throw Invalid("expected a study object");
+        }
+        catch (JsonException ex)
+        {
+            throw Invalid($"{ex.Path}: invalid study input. Use key, material, view, lighting and profile for variants.");
+        }
+    }
+
+    public static StudyResult Plan(StudyRequest request)
+    {
+        if (request.Version != 1 || request.Recipe != "relief" || request.Style != "inventory" || !Key().IsMatch(request.Study))
+            throw Invalid("expected version 1, recipe relief, style inventory and a simple study key");
+        var r = request.Render;
+        if (request.Variants.Length is < 1 or > 12 || r.Engine is not ("cycles_cpu" or "cycles_gpu") ||
+            r.Samples is < 1 or > 64 || r.Res is < 32 or > 512 ||
+            (long)r.Samples * r.Res * r.Res * request.Variants.Length > 67108864)
+            throw Invalid("expected 1..12 variants, cycles_cpu or cycles_gpu, 32..512 px, 1..64 samples, <=67108864 total pixel samples");
+        RenderPlan.Create(r.Res, null, null, r.Engine, r.Samples, r.Seed);
+        var seen = new HashSet<string>(StringComparer.Ordinal);
+        var index = request.Variants.Select((v, i) =>
+        {
+            if (v is null || !Key().IsMatch(v.Key) || !seen.Add(v.Key)) throw Invalid($"variants[{i}]: expected a unique key");
+            if (v.Material is not ("brass" or "clay" or "slate" or "plain")) throw Invalid($"variants[{i}].material: brass, clay, slate or plain");
+            if (v.View is not ("study" or "icon" or "raised")) throw Invalid($"variants[{i}].view: study, icon or raised");
+            if (v.Lighting is not ("soft" or "raking" or "broad")) throw Invalid($"variants[{i}].lighting: soft, raking or broad");
+            if (v.Profile is not ("rounded" or "cut" or "low")) throw Invalid($"variants[{i}].profile: rounded, cut or low");
+            List<string> deviations = [];
+            if (v.View != "icon") deviations.Add("view");
+            if (v.Lighting != "soft") deviations.Add("lighting");
+            if (v.Profile != "rounded") deviations.Add("profile");
+            if (v.Material == "plain") deviations.Add("material");
+            return new StudyRow($"{request.Study}.{v.Key}", i / 3, i % 3, v, [.. deviations]);
+        }).ToArray();
+        var version = Digest(Source);
+        var revision = Digest(version + JsonSerializer.Serialize(request with { Select = null, Expected = null, DryRun = false }, Strict));
+        if (request.Select != null && !index.Any(row => row.Target == request.Select)) throw Invalid("unknown selection target");
+        if (request.Select != null && request.Expected == null || request.Expected != null && request.Expected != revision)
+            throw Invalid("missing or stale study revision; inspect the sheet again");
+        return new(revision, version, r, index, request.Select);
+    }
+
+    private static JsonObject Parameters(StudyRow row) => new()
+    {
+        ["material"] = row.Settings.Material,
+        ["view"] = row.Settings.View,
+        ["lighting"] = row.Settings.Lighting,
+        ["profile"] = row.Settings.Profile
+    };
+
+    public static async Task<StudyResult> RunAsync(StudyRequest request, string? output, SessionService sessions,
+        TrajectoryService trajectories, DeliveryService delivery, CancellationToken ct, Func<StudyProgress, Task>? progress = null)
+    {
+        var plan = Plan(request);
+        if (output != null && (string.IsNullOrWhiteSpace(output) || plan.Selection == null))
+            throw Invalid("out requires a selected study and a directory");
+        if (request.DryRun) return plan;
+        var row = plan.Selection == null ? plan.Index[0] : plan.Index.Single(x => x.Target == plan.Selection);
+        var session = await sessions.OpenAsync("recipe-study", ct);
+        var name = $"study-{Guid.NewGuid():N}";
+        var r = plan.Render;
+        var completed = 0;
+        string? directory = null;
+        string? generation = null;
+        try
+        {
+            try
+            {
+                var execution = await sessions.ExecAsync(session.Id, Source, Parameters(row), ct);
+                plan = plan with { Checkpoint = execution.Checkpoint };
+                trajectories.Freeze(session.Id, name, null, null);
+                plan = plan with { Artifact = name };
+            }
+            finally { await sessions.CloseAsync(session.Id); }
+            if (plan.Selection == null)
+            {
+                var batch = await trajectories.BatchAsync(name, plan.Index.Select(Parameters).ToArray(),
+                    r.Res, 3, r.Engine, ct, samples: r.Samples, seed: r.Seed, progress: n =>
+                    {
+                        completed = n;
+                        return progress?.Invoke(new(plan.Index.Take(n).Select(x => x.Target).ToArray(),
+                            name, plan.Checkpoint, directory!)) ?? Task.CompletedTask;
+                    },
+                    outputDirectory: dir => directory = dir);
+                return plan with { Batch = batch };
+            }
+            if (output == null) return plan;
+            // No overlay: the digest in the bundle belongs to the actual selected variant.
+            var result = await delivery.ExportAsync(name, output, [], r.Engine, r.Res, r.Samples, r.Seed, 1, ct);
+            generation = Path.GetDirectoryName(result.PayloadDir)!;
+            var verification = DeliveryPayload.Verify(generation);
+            if (!verification.Pass) throw new AblException("verification_failed", "Published generation failed verification; do not adopt.");
+            return plan with { Delivery = result, Verification = verification };
+        }
+        catch (Exception ex) when (ex is AblException or OperationCanceledException or IOException or UnauthorizedAccessException)
+        {
+            var error = ex as AblException;
+            var keys = string.Join(", ", plan.Index.Take(completed).Select(x => x.Target));
+            var hint = error?.Kind == "gpu_unavailable" ? GpuGuard.StudyHint : error?.Hint;
+            throw new AblException(error?.Kind ?? (ex is OperationCanceledException ? "cancelled" : "io_error"),
+                error?.Message ?? "study interrupted", $"completed {completed}: {keys}; artifact {plan.Artifact ?? "none"}; output {generation ?? directory ?? "none"}. {hint}",
+                error?.LastCheckpoint ?? plan.Checkpoint ?? session.Head);
+        }
+    }
+}

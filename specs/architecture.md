@@ -60,6 +60,9 @@ a P3 round trip in `abl doctor`.
 
 ## Key decisions
 
+- [Named recipe studies](architecture/recipe-authoring.md): project-owned choice,
+  replaceable producer, SDK 2.x defaults (R-14).
+
 - **Warm binary-hosted workers** (D-02): no interactive op pays a Blender cold start.
 - **Checkpoint tree is the state model** (D-03): immutable snapshots and journals, never undo.
 - **MCP is a thin wrapper** (D-04): one op core; MCP, REST and CLI cannot diverge.

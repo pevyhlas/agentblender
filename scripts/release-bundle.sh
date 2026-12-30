@@ -234,6 +234,27 @@ WALKUP="$(jq -c '.checks[] | select(.id == "worker.files")' "$WORK/walkup.json")
 [ "$(jq -r '.status' <<< "$WALKUP")" = "fail" ] || die "worker.files did not fail without the packaged worker/: $WALKUP"
 [ "$(jq -r '.detail.dir' <<< "$WALKUP")" = "$WORKER_DIR" ] || die "the installed abl searched parent directories for worker/: $WALKUP"
 
+# Every build checks the offline catalog. Opt in to the live installed journey
+# with an explicit reference Blender; keep the doctor and negative checks isolated.
+clean "$TOOLS/abl" recipe guide --json > "$WORK/guide.json"
+jq -e '.skills | length == 3' "$WORK/guide.json" > /dev/null
+jq '.example' "$WORK/guide.json" > "$WORK/study.json"
+if [ -n "${ABL_PACKAGE_TEST_BLENDER:-}" ]; then (
+    installed() { clean /usr/bin/env ABL_BLENDER="$ABL_PACKAGE_TEST_BLENDER" "$TOOLS/abl" "$@"; }
+    installed daemon start --timeout 60
+    trap 'installed daemon stop' EXIT
+    python3 "$SOURCE_ROOT/tests/installed_study.py" "$DOCTOR_PORT" "$WORK/guide.json"
+    installed recipe study --request "$WORK/study.json" --dry-run --json > "$WORK/plan.json"
+    jq -e '.index[1].target == "shield.cool" and .artifact == null' "$WORK/plan.json" > /dev/null
+    jq --slurpfile plan "$WORK/plan.json" '. + {select:"shield.cool", expected:$plan[0].revision}' "$WORK/study.json" > "$WORK/selected.json"
+    installed recipe study --request "$WORK/study.json" --json > "$WORK/sheet.json"
+    jq -e '.batch.renders | length == 3' "$WORK/sheet.json" > /dev/null
+    installed recipe study --request "$WORK/selected.json" --out chosen --json |
+        jq -e --arg dir "$WORK/cwd/chosen/" '.selection == "shield.cool" and .verification.pass and
+            .delivery.device.backend == "cpu" and (.delivery.payloadDir | startswith($dir))' > /dev/null
+    clean /usr/bin/env ABL_BLENDER="$ABL_PACKAGE_TEST_BLENDER" python3 "$SOURCE_ROOT/tests/installed_interrupt.py" "$TOOLS/abl" "$WORK/study.json"
+); fi
+
 # --- 4. SHA256SUMS and provenance.json --------------------------------------------------
 (cd "$STAGE" && sha256 "$NUPKG" > SHA256SUMS)
 PACKAGE_SHA256="$(cut -d ' ' -f 1 < "$STAGE/SHA256SUMS")"
