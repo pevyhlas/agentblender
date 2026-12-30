@@ -43,11 +43,16 @@ Inspect the clean package and exercise successful and ambiguous store lookup.
 
 | Item | Proves | Check | Attempts | Result |
 |------|--------|-------|----------|--------|
-| A1 | R-11 | Inspect clean release metadata and install the tool | 0 | NOT_RUN |
-| A2 | R-08 | Test store selection and verify digest pins remain intact | 0 | NOT_RUN |
+| A1 | R-11 | Linux x64 SDK 10.0.113 at 98034f7: PV metadata, MIT notices, isolated install and six worker modules verified | 1 | PASS |
+| A2 | R-08 | Same revision: ReceiverPackageTests passed for unique, missing, unrelated and ambiguous entries. Both archive digests and payload checks match main. | 1 | PASS |
 
 ## State
 
 **Step**: verification
-**Waiting on**: clean packaging, CI and independent review
-**Next**: Record results for 026-pv-identity on the PR before integration.
+**Waiting on**: hosted CI, independent review and owner approval
+**Next**: Verify the closing head on PR #28 before integration.
+
+All 124 non-Blender integration cases passed. The first Core run failed the
+desktop probe transition assertion after stopping a loopback listener. The
+unchanged Core suite passed on repeat (960 passed, read-only filesystem case
+skipped). No desktop or worker behavior changed.
