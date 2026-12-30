@@ -1,6 +1,7 @@
 # D-NN <title>
 
-<!-- A long decision gets this file in specs/decisions/ (past its budget, two parts beside it,
+<!-- Use one short Source per decision; trim owner quotes to the operative words with `…`.
+A long decision gets this file in specs/decisions/ (past its budget, two parts beside it,
 D-NN-<part>.md headed `# <title> — <part> (D-NN)`, linked from here). Otherwise it is a section of
 specs/architecture/decisions.md, crisp:
 ## D-NN <title>

@@ -21,9 +21,14 @@ flowchart LR
 
 ## Parts
 
-| Part | What it is | Why it exists | Components | Maturity | Spec |
-|------|------------|---------------|------------|----------|------|
-| P1 <name> | <runs or ships where> | J-01, R-01 | <components> | hypothesis | [p1-<slug>](parts/p1-<slug>.md) |
+| Part | Kind | What it is | Why it exists | Components | Maturity | Spec |
+|------|------|------------|---------------|------------|----------|------|
+| P1 <name> | | <runs or ships where> | J-01, R-01 | <components> | hypothesis | [p1-<slug>](parts/p1-<slug>.md) |
+
+<!-- Use tooling in Kind for delivery-tooling parts; leave it blank for ordinary parts. -->
+<!-- In an opted-in spec root, add a Repository column with a bare owner/repo for every
+active row, including the root's own rows. Use a backtick-delimited repository-relative
+locator in Spec, e.g. `specs/parts/p1-example.md`, in place of the local Markdown link. -->
 
 ## Core loop
 

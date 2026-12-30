@@ -1,80 +1,84 @@
 # Compaction
 
-**Inputs**: current canon, code, constitution, agent memory and worklogs, owner direction.
-**Writes**: the spec files ([spec.md](spec.md), Layout), inbox and `.prdkit/history/`.
-**Result**: one current canon the owner reads quickly, plus owner questions.
+**Inputs**: current spec, code, constitution, agent memory, worklogs and owner direction.
+**Writes**: spec, open records, inbox and `.prdkit/history/`.
+**Result**: readable current intent, explicit owner questions and recoverable history.
 
-## Compaction (on overflow, and every ten closed changes)
+Compact on overflow and every ten closes. Use `bash .prdkit/scripts/bash/doctor.sh` for
+[budgets](spec.md#budgets) and the due signal, including pending entries. Archived closes
+don't count again. An unreadable log leaves the count unverified.
 
-Preserve operative hold and waiver rows and their referenced authority entries. Move long quotes
-out of the rows by checked reference ([protocol.md](protocol.md)), never by shortening the scope.
+## Preserve live obligations
 
-Rewrite within the budgets, by tightening and splitting, never by dropping items. Keep current truth, decisions with their alternatives
-and revisit conditions, why-it-works assumptions, and retired IDs (one line each). Drop to git: history,
-amendment notes, superseded wording and resolved questions. Keep a rejected alternative that is
-still a plausible proposal; it prevents re-proposals. `.prdkit/history/archive.md` grows into git
-instead: condense its older entries harder; their details stay at the referenced commits.
-Start a missing `.prdkit/history/log.md` from `history-log-template.md`. Fold each
-`.prdkit/history/log/<id>.md` into `.prdkit/history/log.md` at its newest end (on top, unless the log lists the
-oldest change first), ordered like the log by date, then change number, and delete the entry
-files. To find the original close commit and its PR locator after folding, run
-`git log --diff-filter=A -- .prdkit/history/log/<id>.md`; compaction may retain that commit SHA.
-For a renamed entry, `--follow` can trace the earlier path. Keep no task lists or acceptance tables.
-`.prdkit/history/log.md` past its budget keeps its newest entries. Condense older entries under
-a cutoff below every open or planned change and every retained live entry. Above that
-cutoff, condense any older closed entries as an exact sparse set. Keep archive summaries
-for notable outcomes and lessons. For example:
+Fit by tightening and splitting, never by dropping items. Keep current truth,
+[standing decisions](spec.md#decision-disposition), why-it-works assumptions and retired IDs
+(one line each). Leave amendments, superseded wording, resolved questions and history in
+Git. Shorten older archive summaries; retain notable outcomes, lessons and commit pointers.
 
-> **Log condensed through**: 002; also 004-061, 063; those entries: `git show <sha>:.prdkit/history/log.md`.
->
-> **Allocated through**: 065
+Preserve operative holds, waivers and referenced authority. Move long quotes by
+[checked reference](protocol.md#authority) without narrowing scope. Before shortening State:
 
-Use `none` when there is no cutoff. To use cutoff-only form, omit `; also 004-061, 063`
-from the example. Both forms put the Git pointer after `; those entries:`. The sparse field
-must be on the same physical line, between the cutoff and pointer, and consists of
-comma-separated numbers or inclusive `N-M` ranges (one to nine decimal digits each).
-Use ascending, non-overlapping ranges strictly above the cutoff. Do not span open or
-planned numbers, such as 003 and 062 here. After the backticked pointer, an optional period
-or prose introduced by a period or semicolon and a space is allowed, not another field
-(for example, `; also see the migration notes` is prose, not a set).
+- Keep every open task, acceptance row, hold and carry as live text in the record, open
+  child or spec home. Git pointers show provenance only.
+- Retain current attempts, authority and outcome checkpoints. Fold superseded State into
+  the current snapshot; keep history in Git, the PR or durable evidence.
+- [Close](review.md#closing) an over-budget record only when eligible; otherwise split
+  into independently shippable changes.
 
-On its own line, write `**Allocated through**: N` (one to nine decimal digits). Record
-the largest allocated ID known at the pass: take the maximum of the previous floor,
-the existing cutoff and archived IDs, live log and change record IDs, and every ID
-being folded. Never lower this value or derive it from the rewritten sparse list.
-The floor reserves numbers for allocation; it does not mark changes closed. Cutoff-only
-archives in the supported format may omit it until the next pass.
+## Fold the log
 
-Allocation and close check the working archive,
-`HEAD`, and the locally available tips of `main`, `master`, `origin/main`, `origin/master`,
-and the branch identified by `origin/HEAD` (remote-tracking and local, if present),
-without fetching. Allocation also checks the other worktrees' working archives. Explicit
-allocation must exceed the maximum of the checked floors, cutoffs, sparse IDs, live logs,
-per-change log files and change records, even when the requested number is a gap. Automatic
-allocation starts above that mark and accounts for planned and other reservations too. Status,
-doctor, and the bounds CLI report against the current checkout's archive; update a stale
-checkout before using them to assess current integration history.
+Under `.prdkit/history/`, seed missing `log.md` and `archive.md` from
+`.prdkit/templates/history-log-template.md` and `.prdkit/templates/archive-template.md`.
+Fold each `log/<id>.md` row into the newest end of `log.md` (top unless oldest first),
+in log order by date then full ID. Preserve reviewed commit or PR locators; delete folded
+entry files. No task lists or acceptance tables. Recover the original close with
+`git log --diff-filter=A -- .prdkit/history/log/<id>.md` (add `--follow` for renames);
+its SHA may also be retained.
 
-Once indexed, remove the entry from both `.prdkit/history/log.md` and `.prdkit/history/log/`; doctor rejects
-duplicates in the resulting live log, even if the text is identical. A stale copy of
-an open record in another worktree does not reopen an archived change.
+Queued closes use per-ID entries. Before enabling the queue, remove any per-close shared
+index update; derive indexes from supported history or refresh separately. Serialize compaction
+in a separate maintenance change; coordinate same-ID closes, shared spec edits and overlapping history.
 
-Before removal, commit a folded log that contains the entries being indexed, and use its SHA in
-the pointer. The snapshot must remain reachable from a shared Git ref: if merges are squashed,
-land the fold before the removal or preserve the snapshot on a durable ref. To retrieve an
-entry, look up its number in the index and find its full ID in the log at that SHA. On every later
-pass, carry every earlier sparse number forward in the index. It may move under the cutoff,
-but must never become a gap. Verify that its entry is still retrievable. If
-the new pointer would lose earlier entries, carry them forward from the previous snapshot
-into the new Git snapshot only. Keep earlier cutoff-only pointers for any older history that
-predates the snapshot. Doctor requires an allocation floor for sparse indexes, checks
-it covers every indexed ID, and rejects a decrease when the previous committed floor
-is available locally (HEAD for working edits, otherwise the first parent). Doctor also
-checks that every sparse number has an entry in the pointed folded log. A missing snapshot
-commit fails in a full clone; in a shallow clone it is reported as unavailable history,
-not as verified. Fetch the history and rerun doctor.
+## Archive overflow
 
-A first `.prdkit/history/archive.md` starts from `archive-template.md`. End each pass
-with `- <date> compaction: <what changed>` as the newest entry
-in `.prdkit/history/log.md` (on top, unless the log lists the oldest change first). Archived entries are
-from completed compactions; they do not count toward the next ten closes.
+Keep newest rows and **all dated coded changes** in the live log. Only numbered changes
+enter the archive index or raise its allocation floor.
+
+**Before removal**, commit the folded log containing the rows to index. Preserve that
+snapshot on a shared ref; for squash merges land the fold first or use a durable ref.
+Carry every previous sparse number forward, possibly under the cutoff, never into a gap.
+Restore any missing earlier rows from the prior snapshot into the new snapshot **only**.
+Keep older cutoff-only pointers for history predating it.
+
+Use the snapshot SHA in `archive.md`:
+
+```markdown
+**Log condensed through**: 002; also 004-061, 063; those entries: `git show <sha>:.prdkit/history/log.md`.
+**Allocated through**: 065
+```
+
+- Cutoff below every open, planned or retained live number; `none` if absent. Above it
+  list exactly the other archived numbers: ascending, disjoint, comma-separated singles
+  or inclusive ranges. Never span gaps such as 003 and 062 here. Omit `; also …` for
+  cutoff-only. Keep cutoff, optional set and pointer on one line. Only a period or prose
+  introduced by a period or semicolon and a space may follow the pointer.
+- All numbers use one to nine decimal digits. On its own line record the maximum of
+  prior floor, cutoff, archived numbers, live logs, open records and every folded number.
+  Never lower it or infer it from the rewritten set. This reserves numbers without closing
+  gaps. Older cutoff-only archives can omit the floor until the next pass.
+
+Verify retrieval by number, then full ID at the pointed log. Remove indexed rows from
+both live log locations. A stale sibling record cannot reopen an archived change.
+Finish with `- <date> compaction: <what changed>` at the newest end of `log.md`.
+
+## Verify recovery
+
+Rerun `doctor.sh` for duplicates, floor coverage and sparse snapshot proof. Sparse indexes
+require a floor. Regression checks use local history (HEAD for edits, otherwise first parent). Missing
+snapshots fail in full clones; shallow history marked unavailable is unverified. Fetch
+missing history and rerun.
+
+Update stale checkouts before relying on status, doctor or bounds for integration history.
+They use this checkout's archive. `new-change.sh` and `close-change.sh` also check HEAD
+and local integration tips without fetching; allocation includes other worktrees' archives.
+Let [the allocator](change.md#open-or-resume) enforce the high-water mark even for gaps.

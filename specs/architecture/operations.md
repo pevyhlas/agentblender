@@ -58,9 +58,9 @@
 - **Further delivery lanes**: beyond the first still, require owner input for each named consumer
   before implementation (D-12); revisit when that consumer is named. Undated owner direction from
   `379be625:specs/inbox.md`, Delivery lanes beyond the first; reconciled2026-10-27.
-- **Product-Kit**: v1.2.1 vendored in copy mode under `.prdkit/` (no kit submodule); CI checks
-  the install against its manifest hash. Upgrade path: `.prdkit/memory/config.md`. Owner requested
-  uptake2026-10-27; supersedes the2026-10-26 latest-kit request in `379be625:specs/inbox.md`.
+- **Product-Kit**: v3.14.1 vendored in copy mode under `.prdkit/` (no kit submodule); CI checks
+  the install against its manifest hash. Source and upgrade path: `.prdkit/memory/config.md`.
+  The owner requested the latest release for both art tools on 2026-12-30.
 - **Public-workflow direction**: the owner selected public-repository work, concise READMEs,
   public Product-Kit, reviewed fixes/roadmap continuation and original artwork through the native
   workflows on2026-10-24 (`379be625:specs/inbox.md`, Public projects, fixes and logos). The existing

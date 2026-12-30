@@ -20,8 +20,8 @@
 # data before reporting success. Without --force, a live checkout must pass the dirty check.
 # --prune targets only stale registrations; --closed requires the kit's worktree layout
 # and a missing record plus a log entry on a trusted integration ref.
-# The evidence copy does not follow source symlinks. It refuses linked roots and
-# linked or differing destinations it encounters when copying regular files.
+# The evidence copy does not follow source symlinks. It publishes into the pinned
+# destination directory and refuses linked roots and linked or differing files.
 #
 # Threat model:
 # Include overlapping cleanups and interruption: retirement locks the registration and
@@ -35,6 +35,7 @@ SCRIPT_DIR="$(CDPATH="" cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 source "$SCRIPT_DIR/common.sh"
 # shellcheck source=/dev/null
 source "$SCRIPT_DIR/spec-lib.sh"
+source "$SCRIPT_DIR/manifest-host-lib.sh"
 
 JSON_MODE=false
 FORCE=false
@@ -84,8 +85,7 @@ A worktree is removed non-forced by default: uncommitted or untracked changes
 refuse the removal until they are committed, stashed or discarded. Committed
 work is not checked for integration; the branch is never deleted. Ignored files
 move with the checkout. Evidence, retrospectives and usage-enrichment inputs
-are also copied to the main checkout. Archive and remove any legacy ledger
-spool yourself before cleanup.
+are also copied to the main checkout.
 
 Cleanup moves the entire registration (including index, reflogs and submodule
 stores) and any live checkout to the reported prdkit-retired directory. It
@@ -135,6 +135,11 @@ if ! git rev-parse --show-toplevel >/dev/null 2>&1; then
 fi
 
 ROOT="$(get_repo_root)"
+host="$(install_manifest_writer_host "$ROOT/.prdkit/.manifest")" || exit 2
+if [ "$host" = none ]; then
+    spec_objects_local "$ROOT" || { echo 'Local Git cannot read missing objects offline' >&2; exit 1; }
+    export GIT_NO_REPLACE_OBJECTS=1 GIT_NO_LAZY_FETCH=1 GIT_ALLOW_PROTOCOL=""
+fi
 
 # Physical path of the checkout this invocation is standing in. Compared against
 # the removal target so we never pull the ground out from under ourselves.
@@ -246,18 +251,33 @@ registration() (
     [ -n "$found" ] && printf '%s\n' "$found"
 )
 
-# Validate relocation dependencies only. Never use reachability to authorize
-# deletion. Inspect each repository's own metadata, not names inside its refs.
+# Validate relocation dependencies only. Print a specific reason when available.
+# Never use reachability to authorize deletion. Inspect each repository's own
+# metadata, not names inside its refs.
 supported_layout() (
-    local admin="$1" path="$2" list file repo
+    local admin="$1" path="$2" list file repo alternates
     list="$(mktemp)" || return 1
     trap 'rm -f "$list"' EXIT
     if [ -d "$path" ]; then
         [ ! -L "$path" ] && [ -f "$path/.git" ] && [ ! -L "$path/.git" ] &&
             [ "$(git -C "$path" rev-parse --absolute-git-dir)" = "$admin" ] || return 1
         find "$path" -iname .git -prune -print0 > "$list" || return 1
+        # Name any embedded store that borrows objects before advising a move: absorbing
+        # or moving a store does not rewrite its alternates, and absorption can reach
+        # stores other than the one named.
+        while IFS= read -r -d '' file; do
+            [ "$file" != "$path/.git" ] && [ -d "$file" ] && [ ! -L "$file" ] || continue
+            if [ -e "$file/objects/info/alternates" ] || [ -L "$file/objects/info/alternates" ]; then
+                printf 'nested repository at %s uses alternates at %s; leave the worktree in place to preserve access to its objects.\n' "$file" "$file/objects/info/alternates"
+                return 1
+            fi
+        done < "$list"
         while IFS= read -r -d '' file; do
             [ "$file" != "$path/.git" ] || continue
+            if [ -d "$file" ] && [ ! -L "$file" ]; then
+                printf 'nested repository at %s: archive and move it outside the worktree before retrying. For an embedded submodule, run git submodule absorbgitdirs -- <its path> instead.\n' "$file"
+                return 1
+            fi
             [ -f "$file" ] && [ ! -L "$file" ] &&
                 repo="$(git rev-parse --resolve-git-dir "$file")" &&
                 repo="$(CDPATH='' cd -P "$repo" && pwd -P)" || return 1
@@ -273,7 +293,12 @@ supported_layout() (
         [ ! -L "$file" ] || return 1
         repo="${file%/HEAD}"
         [ -d "$repo/objects" ] || [ -f "$repo/commondir" ] || continue
-        [ ! -e "$repo/commondir" ] && [ ! -e "$repo/objects/info/alternates" ] || return 1
+        [ ! -e "$repo/commondir" ] || return 1
+        alternates="$repo/objects/info/alternates"
+        if [ -e "$alternates" ]; then
+            printf 'submodule object store uses alternates at %s; leave the worktree in place to preserve access to its objects.\n' "$alternates"
+            return 1
+        fi
         if [ -e "$repo/worktrees" ]; then
             echo "[prdkit] $repo administers linked worktrees" >&2
             return 1
@@ -401,7 +426,7 @@ retain_refs() (
     rm -f "$slot"/{oids,unique,log-list,check,undo,expected,required,reachable,missing,roots}
 )
 retire() (
-    local path="$1" mode="$2" admin root="$common_dir/prdkit-retired" slot holding state=0 lock config_rc=0
+    local path="$1" mode="$2" admin root="$common_dir/prdkit-retired" slot holding state=0 lock config_rc=0 why
     admin="$(registration "$path")" || { echo "ambiguous worktree registration: $path"; return 1; }
     lock="$admin/prdkit-cleanup.lock"
     if [ "$mode" != preflight ]; then
@@ -410,7 +435,10 @@ retire() (
     elif [ -e "$lock" ]; then echo "another cleanup-change.sh run holds $lock"; return 1; fi
     if [ -e "$admin/locked" ]; then echo "cannot remove a locked working tree: $(cat "$admin/locked")"; return 1; fi
     [ ! -L "$path" ] || return 1
-    supported_layout "$admin" "$path" || { echo "unsupported submodule layout: $path"; return 1; }
+    if ! why="$(supported_layout "$admin" "$path")"; then
+        printf '%s\n' "${why:-unsupported submodule layout: $path}"
+        return 1
+    fi
     case "$mode" in
         stale|preflight) [ ! -e "$path" ] || { echo "checkout is no longer missing"; return 1; } ;;
         *) [ -d "$path" ] || return 1
@@ -546,11 +574,17 @@ preserve_file() ( # source destination; work beside the destination on its files
     cp -p "$file" "./$name" && cmp -s "$file" "./$name" || return 1
     unlinked_path "$dest" "$ROOT" && [ "$dir/$stage" -ef . ] && [ "$dir" -ef .. ] &&
         [ "$(file_identity ..)" = "$parent_id" ] || return 1
-    # Use the destination directory as the ln operand. An existing leaf, even an
-    # actual directory or symlink, cannot redirect the link to another name.
-    if ln "./$name" .. 2>/dev/null; then
-        [ ! -L "../$name" ] && [ "../$name" -ef "./$name" ] || return 1
-    fi
+    # Pin the publishing cwd separately: a moved stage can make the source
+    # disappear but cannot redirect the link. Using . also prevents an
+    # existing destination directory or symlink from redirecting the link.
+    (
+        cd -P "$dir" && [ "$(pwd -P)" = "$dir" ] &&
+            [ "$(file_identity .)" = "$parent_id" ] &&
+            [ "$(file_identity "./$stage")" = "$stage_id" ] || return 1
+        if ln "./$stage/$name" . 2>/dev/null; then
+            [ ! -L "./$name" ] && [ "./$name" -ef "./$stage/$name" ] || return 1
+        fi
+    ) || return 1
     # No replacement on publication. If someone else won, accept only the same bytes.
     [ -f "../$name" ] && [ ! -L "../$name" ] && published="$(file_identity "../$name")" &&
         cmp -s "./$name" "../$name" && cmp -s "$file" "../$name" &&
@@ -604,7 +638,8 @@ refuse_git() { # git's reason
 }
 
 remove_worktree() { # path label locked
-    local label="$2" locked="$3" state admin slot
+    local label="$2" locked="$3" state admin slot why
+    local prdkit="$1/.prdkit" leftover=""
     local preserved_paths=() preserved_ids=()
     WT="$1"; PRESERVED=0; CONFLICT=""
     admin="$(registration "$WT")" || { refuse_git "cannot resolve worktree registration"; return 1; }
@@ -612,8 +647,23 @@ remove_worktree() { # path label locked
     if [ "$locked" = true ]; then
         refuse_git "cannot remove a locked working tree, lock reason: $(cat "$admin/locked")"; return 1
     fi
+    # Refuse a linked .prdkit or any leftover ledger before scanning the checkout.
+    if [ -L "$prdkit" ]; then
+        leftover="$prdkit"
+    elif [ -L "$prdkit/ledger" ] || [ -e "$prdkit/ledger" ]; then
+        leftover="$prdkit/ledger"
+    fi
+    if [ -n "$leftover" ]; then
+        why="unsupported or unreadable local state at $leftover"
+        refuse_with "$why" "Refusing to remove $WT: $why; remove or archive it yourself before retrying."
+        return 1
+    fi
     # Refuse before copying anything, so a refused removal leaves this checkout's cache untouched.
-    if ! supported_layout "$admin" "$WT"; then refuse_git "unsupported submodule layout: $WT"; return 1; fi
+    if ! why="$(supported_layout "$admin" "$WT")"; then
+        why="${why:-unsupported submodule layout: $WT}"
+        refuse_with "$why" "Refusing to remove $WT: $why"
+        return 1
+    fi
     if [ "$FORCE" = false ]; then
         state=0; wt_dirty || state=$?
         case "$state" in
@@ -622,12 +672,6 @@ remove_worktree() { # path label locked
         esac
     fi
 
-    if [ -L "$WT/.prdkit" ] || [ -L "$WT/.prdkit/ledger" ] ||
-        [ -L "$WT/.prdkit/ledger/events.jsonl" ] || [ -e "$WT/.prdkit/ledger/events.jsonl" ]; then
-        refuse_with "legacy ledger spool or linked ledger path" \
-            "Refusing to remove $WT: archive the legacy ledger spool if needed, then remove it or the linked ledger path before retrying."
-        return 1
-    fi
     if ! preserve cache/evidence || ! preserve cache/retrospectives || ! preserve retrospective; then
         refuse_with "could not preserve its evidence at $CONFLICT" \
             "Refusing to remove $WT: could not preserve its evidence at $CONFLICT (a different file is already there, or the copy failed). Resolve it, then rerun."
@@ -652,12 +696,20 @@ remove_worktree() { # path label locked
 # branch.
 CLOSED_REFS=""
 closed_on_trusted() { # id
-    local id="$1" ref
+    local id="$1" ref record rows
+    if [ "$host" = none ]; then
+        [ -n "$CLOSED_REFS" ] || return 1
+        record="$(git -C "$ROOT" --literal-pathspecs ls-tree "$CLOSED_REFS" -- "specs/changes/$id.md")" || return 1
+        [ -z "$record" ] || return 1
+        rows="$(spec_local_log_for_change "$ROOT" "$CLOSED_REFS" "$id")" || return 1
+        grep -q "^- [0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9] $id: [[:space:]]*[^[:space:]]" <<< "$rows"
+        return
+    fi
     while IFS= read -r ref; do
         [ -n "$ref" ] || continue
         GIT_NO_LAZY_FETCH=1 git -C "$ROOT" rev-parse --verify --quiet "$ref^{commit}" >/dev/null 2>&1 || continue
         if GIT_NO_LAZY_FETCH=1 git -C "$ROOT" cat-file -e "$ref:specs/changes/$id.md" 2>/dev/null; then continue; fi
-        if spec_log_entries_at "$ROOT" "$ref" |
+        if spec_log_entries_at "$ROOT" "$ref" "$id" |
             sed -n 's/^- [0-9-]* \([^ :]*\):.*/\1/p' | grep -Fqx -- "$id"; then
             return 0
         fi
@@ -683,11 +735,16 @@ worktree_closed() { # branch path
 }
 
 run_closed() {
-    local i path branch locked top msg result removed_n=0 skipped_n=0 open_n=0 failed=0
+    local i path branch locked top msg result binding removed_n=0 skipped_n=0 open_n=0 failed=0
     REMOVED=(); SKIPPED_PATH=(); SKIPPED_WHY=()
-    CLOSED_REFS="$(spec_trusted_refs "$ROOT")"
-    if [ -z "$CLOSED_REFS" ]; then
+    if [ "$host" = none ]; then
+        if binding="$(spec_local_integration "$ROOT")"; then CLOSED_REFS="${binding#*$'\t'}"; fi
+        msg='Refusing --closed: no readable local main or master; make the committed integration branch available locally.'
+    else
+        CLOSED_REFS="$(spec_trusted_refs "$ROOT")"
         msg="Refusing --closed: no trusted integration branch resolves, so no change can be called closed. Set origin/HEAD (git remote set-head origin --auto) and fetch, then rerun."
+    fi
+    if [ -z "$CLOSED_REFS" ]; then
         if $JSON_MODE; then emit_json refused closed "$msg"; else >&2 echo "[prdkit] $msg"; fi
         exit 1
     fi

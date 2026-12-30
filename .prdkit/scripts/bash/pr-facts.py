@@ -21,7 +21,7 @@ CONCLUSIONS = {
     "ACTION_REQUIRED", "TIMED_OUT", "CANCELLED", "FAILURE", "SUCCESS", "NEUTRAL",
     "SKIPPED", "STARTUP_FAILURE", "STALE",
 }
-MERGE_STATES = {"DIRTY", "UNKNOWN", "BLOCKED", "BEHIND", "UNSTABLE", "HAS_HOOKS", "CLEAN"}
+MERGE_STATES = {"DIRTY", "UNKNOWN", "BLOCKED", "BEHIND", "UNSTABLE", "HAS_HOOKS", "CLEAN", "DRAFT"}
 # These active branch rules do not define named required status checks.
 OTHER_BRANCH_RULES = {
     "branch_name_pattern", "code_scanning", "commit_author_email_pattern", "commit_message_pattern",
@@ -34,7 +34,7 @@ REVIEWS_LIB = Path(__file__).with_name("github-reviews-lib.sh")
 
 META_QUERY = """query PrdkitPRFacts($owner:String!, $name:String!, $number:Int!) {
   repository(owner:$owner,name:$name) { nameWithOwner pullRequest(number:$number) {
-    number state isDraft headRefOid baseRefOid baseRefName mergeable mergeStateStatus
+    number state isDraft headRefOid baseRefOid baseRefName mergeable mergeStateStatus mergeCommit { oid }
     baseRef { name branchProtectionRule {
       requiresStatusChecks requiredStatusCheckContexts requiredStatusChecks { context app { databaseId } }
     } }
@@ -104,6 +104,21 @@ def positive_id(obj, key):
 def app_id(obj, key):
     app = field(obj, key, dict, nullable=True)
     return None if app is None else positive_id(app, "databaseId")
+
+
+def validate_workflow_rule(rule):
+    params = field(rule, "parameters", dict)
+    if "do_not_enforce_on_create" in params:
+        field(params, "do_not_enforce_on_create", bool)
+    workflows = field(params, "workflows", list)
+    require(workflows, "workflow rule has no workflow references")
+    for row in workflows:
+        positive_id(row, "repository_id")
+        text(row, "path")
+        if "ref" in row:
+            text(row, "ref")
+        if "sha" in row:
+            sha(row, "sha")
 
 
 def link(obj, key):
@@ -231,13 +246,17 @@ class GitHub:
         require(ref is not None and text(ref, "name") == base,
                 "PR base branch is missing or changed; cannot inventory required checks")
         classic = field(ref, "branchProtectionRule", dict, nullable=True)
-        return ({
+        meta = {
             "repo": self.repo, "number": self.number, "head_sha": head, "base_ref": base,
             "base_sha": sha(pr, "baseRefOid"), "state": enum(pr, "state", {"OPEN", "CLOSED", "MERGED"}),
             "draft": field(pr, "isDraft", bool),
             "mergeable": enum(pr, "mergeable", {"MERGEABLE", "CONFLICTING", "UNKNOWN"}),
             "merge_state": enum(pr, "mergeStateStatus", MERGE_STATES),
-        }, classic)
+        }
+        if meta["state"] == "MERGED":
+            merge = field(pr, "mergeCommit", dict, nullable=True)
+            meta["merge_sha"] = sha(merge, "oid") if merge is not None else None
+        return meta, classic
 
     def branch_rules(self, base):
         # A missing Link header does not prove a full page was the last page.
@@ -261,8 +280,10 @@ class GitHub:
         raise Refusal(f"branch rules page budget exhausted ({max_pages} pages of {size}) without a short page; "
                       "inspect the active base branch rules in GitHub before retrying")
 
-    def requirements(self, base, classic):
+    def requirements(self, base, classic, *, delivery=False):
         required = {}
+        workflows = False
+        inventory = set()
 
         def add(name, source):
             prior = required.get(name)
@@ -281,6 +302,12 @@ class GitHub:
 
         for rule in self.branch_rules(base):
             kind = text(rule, "type")
+            if delivery:
+                inventory.add(json.dumps(rule, sort_keys=True))
+                if kind == "workflows":
+                    validate_workflow_rule(rule)
+                    workflows = True
+                    continue  # Still validate every other rule and every page.
             if kind in OTHER_BRANCH_RULES:
                 continue
             require(kind == "required_status_checks",
@@ -295,7 +322,9 @@ class GitHub:
                 require(source is None or source == -1 or source > 0,
                         "invalid integration_id in required status check rule")
                 add(name, source if source != -1 else None)
-        return required
+        # A workflow file is not a named check. Never expose a partial list as complete.
+        binding = (json.dumps(classic, sort_keys=True), inventory) if delivery else None
+        return (None if workflows else required), binding
 
     def checks(self, meta, required):
         def read(cursor):
@@ -351,7 +380,7 @@ class GitHub:
             for name in sorted(required)
         ]
 
-    def reviews(self, meta):
+    def reviews(self, meta, *, delivery=False):
         def read(cursor):
             argv = ["bash", "-c", 'source "$1" && github_review_page "$2" "$3" "$4"', "reviews",
                     str(REVIEWS_LIB), self.repo, str(self.number), cursor]
@@ -366,7 +395,8 @@ class GitHub:
             return field(pr, "reviews", dict)
 
         records, seen = [], set()
-        for review in collect_pages(read):
+        nodes = collect_pages(read)
+        for review in nodes:
             rid = field(review, "fullDatabaseId", str)
             require(re.fullmatch(r"[1-9][0-9]*", rid) and rid not in seen,
                     "invalid or duplicated native review ID")
@@ -386,21 +416,30 @@ class GitHub:
         argv = ["bash", "-c", 'source "$1" && github_review_latest', "reviews", str(REVIEWS_LIB)]
         latest = self.run("native review reduction", argv, data="".join(records).encode("ascii"))
         facts = sorted(map(json.loads, latest.splitlines()), key=lambda r: r["account_id"])
-        return {"latest_by_account": facts, "blocking": [r for r in facts if r["state"] == "CHANGES_REQUESTED"]}
+        result = {"latest_by_account": facts, "blocking": [r for r in facts if r["state"] == "CHANGES_REQUESTED"]}
+        if delivery:
+            result["inventory"] = nodes  # Compare all pages, including superseded submissions; never exported.
+        return result
 
-    def confirm(self, meta, required, checks):
+    def confirm(self, meta, required, checks, reviews=None, binding=None):
         current, classic = self.metadata(meta["head_sha"])
         require(current["base_ref"] == meta["base_ref"] and current["state"] == meta["state"],
                 "PR state or target changed; take a fresh snapshot")
-        require(self.requirements(current["base_ref"], classic) == required,
+        require(self.requirements(current["base_ref"], classic, delivery=reviews is not None) == (required, binding),
                 "base branch check requirements changed during the read; retry")
         # Compare the entire named inventory, including check identities and the
         # link/publisher used for diagnostics. Unrelated optional checks don't matter.
-        unchanged = self.checks(current, required) == checks
+        unchanged = required is None or self.checks(current, required) == checks
+        if reviews is not None:
+            require(self.reviews(current, delivery=True) == reviews, "reviews changed during the read; retry the snapshot")
         # Recheck the PR binding after the last check request, even on a mismatch.
         final, final_classic = self.metadata(meta["head_sha"])
         require(final["base_ref"] == current["base_ref"] and final["state"] == current["state"]
                 and final_classic == classic, "PR target, state or classic rules changed; retry")
+        if reviews is not None:
+            for key in ("base_sha", "draft", "merge_sha", "mergeable", "merge_state"):
+                require(meta.get(key) == current.get(key) == final.get(key),
+                        f"PR {key} changed during the read; retry the snapshot")
         return final, unchanged
 
     def diagnose(self, check, app, head, signatures):
@@ -474,16 +513,55 @@ def log_excerpt(log, start):
     return [clean(line, 300) for line in excerpt]
 
 
-def state(host):
+def delivery_view(meta, checks, reviews):
+    """Compare only IDs. No ancestry guess (especially after squash), policy or approval replay."""
+    local = subprocess.run(["git", "rev-parse", "--verify", "-q", "HEAD^{commit}"],
+                           cwd=Path(__file__).parent, stdout=subprocess.PIPE,
+                           env={**os.environ, "GIT_NO_LAZY_FETCH": "1", "GIT_ALLOW_PROTOCOL": "",
+                                "GIT_NO_REPLACE_OBJECTS": "1"})
+    checkout = local.stdout.decode("ascii").strip() if local.returncode == 0 else None
+    if not checkout or not SHA.fullmatch(checkout):
+        checkout, relation = None, "unknown"
+    elif checkout == meta["head_sha"]:
+        relation = "pr_head"
+    elif checkout == meta.get("merge_sha"):
+        relation = "merge_commit"
+    else:
+        relation = "different"
+    source = f"https://github.com/{meta['repo']}/pull/{meta['number']}"
+    reasons = []
+    if meta["state"] == "MERGED" and meta["merge_sha"] is None:
+        reasons.append("missing_merge_commit")
+    if checks is None:
+        reasons.append("required_workflows")
+    return {
+        "status": "incomplete" if reasons else "observed", "incomplete_reasons": reasons,
+        "source": source, "authority": "none", "checkout_head": checkout, "checkout_relation": relation,
+        "required_checks": None if checks is None else [
+            {"id": identity, "app_id": app, "name": check["name"],
+             "result": check["conclusion"] or check["status"]}
+            for check, identity, app in checks
+        ],
+        "latest_by_account": [
+            {**review, "source": f"{source}#pullrequestreview-{review['review_id']}",
+             "revision": "reported_head" if review["commit_sha"] == meta["head_sha"] else "stale"}
+            for review in reviews["latest_by_account"]
+        ],
+    }
+
+
+def state(host, delivery):
     meta, classic = host.metadata()
-    required = host.requirements(meta["base_ref"], classic)
-    checks = host.checks(meta, required)
-    reviews = host.reviews(meta)
-    final, unchanged = host.confirm(meta, required, checks)
+    required, binding = host.requirements(meta["base_ref"], classic, delivery=delivery)
+    checks = None if required is None else host.checks(meta, required)
+    reviews = host.reviews(meta, delivery=delivery)
+    final, unchanged = host.confirm(meta, required, checks, reviews if delivery else None, binding)
     require(unchanged, "required checks changed during the read; retry the snapshot")
     require(final["base_sha"] == meta["base_sha"] and final["draft"] == meta["draft"],
             "PR base commit or draft status changed; retry")
-    print(json.dumps({**final, "required_checks": [check for check, _, _ in checks], "reviews": reviews,
+    view = delivery_view(final, checks, reviews) if delivery else {
+        "required_checks": [check for check, _, _ in checks], "reviews": reviews}
+    print(json.dumps({**final, **view,
                       "fetched_at": datetime.datetime.now(datetime.UTC).isoformat(timespec="seconds").replace("+00:00", "Z")}))
     return 0
 
@@ -493,7 +571,7 @@ def wait(host, head, interval, signatures):
     binding = None
     while True:
         meta, classic = host.metadata(head)
-        required = host.requirements(meta["base_ref"], classic)
+        required, _ = host.requirements(meta["base_ref"], classic)
         require(required, "PR has no required status checks on its base branch; inspect branch rules")
         current = (meta["base_ref"], required)
         require(binding is None or current == binding, "PR target or required checks changed; start a fresh wait")
@@ -543,6 +621,9 @@ def main(tool, argv):
                                      description="Exact-head GitHub evidence only; never a merge verdict.")
     parser.add_argument("--repo", metavar="OWNER/NAME", help="default: gh's current github.com repository")
     parser.add_argument("pr_number", type=cli_int)
+    if tool == "pr-state":
+        parser.add_argument("--delivery", action="store_true",
+                            help="compare this checkout and report compact evidence locators")
     if tool == "ci-wait":
         parser.add_argument("--head", required=True, metavar="SHA", help="full expected PR head SHA")
         parser.add_argument("--timeout", type=cli_int, default=600, metavar="SECONDS",
@@ -554,7 +635,7 @@ def main(tool, argv):
     args = parser.parse_args(argv)
     try:
         if tool == "pr-state":
-            return state(GitHub(args.repo, args.pr_number))
+            return state(GitHub(args.repo, args.pr_number), args.delivery)
         require(SHA.fullmatch(args.head), "--head must be a full lowercase 40-hex SHA")
         signatures = ()
         if args.rerun_on is not None:

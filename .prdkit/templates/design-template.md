@@ -17,5 +17,6 @@ this direction serves; do not restate the journeys or quality bands. -->
 
 ## Decisions
 
-<!-- Durable owner UI decisions and corrections only, newest first. Values live in code. -->
+<!-- Keep only durable owner UI decisions and corrections still in force, newest first.
+A newer decision replaces the one it supersedes. Values live in code. -->
 - <YYYY-MM-DD> — <decision or correction and its scope> — Source: <owner message or review>.

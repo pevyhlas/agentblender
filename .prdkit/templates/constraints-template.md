@@ -1,7 +1,8 @@
 # <Product> — constraints
 
-<!-- C- items: what must hold. Who may act on a limit is the constitution's Action policy. Past
-the budget, split into constraints/<area>.md and keep one line and a link per area here. -->
+<!-- C- items: what must hold. Who may act on a limit is the constitution's Action policy.
+Choose one short Source per item; trim owner quotes to the operative words with `…`.
+Past the budget, split into constraints/<area>.md and keep one line and a link per area here. -->
 
 - **C-01 <title>**: <rule>.
   - Why: <risk>.

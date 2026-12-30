@@ -1,7 +1,8 @@
 # <Product> — requirements
 
 <!-- R- items by area, using the journey index's area names. Each says what must be true for
-users, testable in principle, the journeys it serves and its source. Past the budget, split into
+users, testable in principle, and the journeys it serves. Choose one short Source per item;
+trim owner quotes to the operative words with `…`. Past the budget, split into
 requirements/<area>.md and keep one line and a link per area here. -->
 
 ## <Area>

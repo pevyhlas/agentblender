@@ -24,7 +24,9 @@
 #
 # --require-source selects strict installation proof instead of the source-less
 # manifest/tier-map lane below. --head REV implies it and reads committed consumer
-# objects only. Neither lane fetches, installs, edits policy or authorizes review.
+# objects only. --repo PATH runs this trusted checker against an explicit physical
+# consumer root, for maintainer P/H/C probes; it never selects checker code from H.
+# Neither lane fetches, installs, edits policy or authorizes review.
 # Exit 0: all checks in the selected lane pass; 1: findings; 2: usage error.
 #
 # Invariants:
@@ -43,27 +45,71 @@ source "$SCRIPT_DIR/common.sh"
 source "$SCRIPT_DIR/install-lib.sh"
 source "$SCRIPT_DIR/agent-tiers-lib.sh"
 source "$SCRIPT_DIR/spec-lib.sh"
+source "$SCRIPT_DIR/review-policy-lib.sh"
 source "$SCRIPT_DIR/install-source-lib.sh"
 
 json=false
 require_source=false
+policies_only=false
+reading_map=false
 head=''
+repo=''
 while [ "$#" -gt 0 ]; do
     case "$1" in
         --json) json=true ;;
         --require-source) require_source=true ;;
+        --binding-policies) policies_only=true ;;
+        --reading-map) reading_map=true ;;
         --head)
             shift
             [ -n "${1:-}" ] || { echo '--head requires a committed revision' >&2; exit 2; }
             head="$1"; require_source=true ;;
-        --help|-h) echo 'Usage: check-adoption.sh [--json] [--require-source] [--head <commit>]'; exit 0 ;;
+        --repo)
+            shift
+            [ -n "${1:-}" ] || { echo '--repo requires a consumer repository' >&2; exit 2; }
+            [ -z "$repo" ] || { echo '--repo may be assigned once' >&2; exit 2; }
+            repo="$1" ;;
+        --help|-h) echo 'Usage: check-adoption.sh [--repo <consumer-root>] [--binding-policies | --reading-map | [--json] [--require-source] [--head <commit>]]'; exit 0 ;;
         *) echo "Unknown option: $1" >&2; exit 2 ;;
     esac
     shift
 done
 
-root="$(get_repo_root)"
+if [ -n "$repo" ]; then
+    root="$(git -C "$repo" rev-parse --show-toplevel 2>/dev/null)" || {
+        echo '--repo is not a Git checkout' >&2; exit 2;
+    }
+    [ "$(CDPATH='' cd "$repo" && pwd -P)" = "$root" ] || {
+        echo '--repo must name the consumer root, not a nested directory' >&2; exit 2;
+    }
+else
+    root="$(get_repo_root)"
+fi
 require_consumer_root "$root" check-adoption.sh
+
+constitution=.prdkit/memory/constitution.md
+if $reading_map; then
+    if $json || $require_source || $policies_only; then echo '--reading-map is a separate worktree check' >&2; exit 2; fi
+    work="$(mktemp -d)" || exit 1
+    trap 'rm -rf "$work"' EXIT
+    map=.prdkit/memory/policies/review-reading.md
+    binding_documents "$root" '' "$constitution" > "$work/pins"
+    binding_snapshot "$root" '' "$map" "$work/map" || { echo "Cannot read $map" >&2; exit 1; }
+    bash "$SCRIPT_DIR/review-reading.sh" check "$work/pins" "$map" "$work/map"
+    exit
+fi
+if $policies_only; then
+    if $json || $require_source; then echo '--binding-policies is a worktree list only' >&2; exit 2; fi
+    binding_documents "$root" '' "$constitution" --legacy-link
+    exit
+fi
+
+check_bindings() {
+    local problem
+    if ! problem="$(binding_documents "$root" "$1" "$constitution" --legacy-link 2>&1)"; then
+        findings+=("${problem:-Cannot verify binding policies}")
+    fi
+}
 
 # Strict installation proof is a separate evidence lane from manifest-copy integrity.
 # --head reads only committed consumer objects (not index/worktree installation bytes);
@@ -77,11 +123,15 @@ if $require_source; then
         findings+=("Pinned-source installation proof did not complete")
     fi
     while IFS= read -r finding; do [ -z "$finding" ] || findings+=("$finding"); done < "$work/findings"
+    if [ -z "$head" ]; then check_bindings ''
+    elif [ -n "$INSTALL_CONSUMER_REVISION" ]; then check_bindings "$INSTALL_CONSUMER_REVISION"; fi
     result=fail; proof=failed
     if [ "${#findings[@]}" -eq 0 ]; then result=pass; proof=verified; fi
     if $json; then
-        printf '{"result":"%s","checks":1,"source_verification":"%s","source_revision":"%s","consumer_revision":"%s","scope":"installation","findings":%s}\n' \
+        IFS=' ' read -r -a proof_harnesses <<< "$INSTALL_SOURCE_HARNESSES"
+        printf '{"result":"%s","checks":1,"source_verification":"%s","source_revision":"%s","consumer_revision":"%s","scope":"installation","host":"%s","harnesses":%s,"mode":"%s","findings":%s}\n' \
             "$result" "$proof" "$INSTALL_SOURCE_REVISION" "$INSTALL_CONSUMER_REVISION" \
+            "$INSTALL_SOURCE_HOST" "$(json_array ${proof_harnesses[@]+"${proof_harnesses[@]}"})" "$INSTALL_SOURCE_MODE" \
             "$(json_array ${findings[@]+"${findings[@]}"})"
     else
         for finding in ${findings[@]+"${findings[@]}"}; do printf '✗ %s\n' "$finding"; done
@@ -113,6 +163,7 @@ checked=0
 note() { checked=$((checked + 1)); }
 fail() { findings+=("$1"); }
 
+check_bindings ''
 if [ -e "$CONFIG" ] || [ -L "$CONFIG" ]; then
     if [ ! -f "$CONFIG" ] || ! verify_lf_file "$CONFIG"; then
         fail "Invalid adoption configuration: expected non-empty LF-terminated text"
@@ -176,13 +227,14 @@ else
 fi
 if ! layout_problem="$(spec_require_layout "$root" 2>&1)"; then fail "$layout_problem"; fi
 mode="$(install_manifest_value "$MANIFEST" mode 2>/dev/null || true)"
-harnesses="$(install_manifest_value "$MANIFEST" harnesses 2>/dev/null || true)"
+harnesses="$(install_manifest_harnesses "$MANIFEST" 2>/dev/null || true)"
+IFS=' ' read -r -a manifest_harnesses <<< "$harnesses"
 manifest_commands() { # harness -> expected basenames recorded in the manifest
     awk -v prefix=".$1/commands/" '
         length($1) == 64 && $1 ~ /^[0-9a-f]+$/ && index($2, prefix) == 1 { print substr($2, length(prefix) + 1) }
     ' "$MANIFEST" 2>/dev/null
 }
-for harness in $(printf '%s' "$harnesses" | tr ',' ' '); do
+for harness in ${manifest_harnesses[@]+"${manifest_harnesses[@]}"}; do
     case "$harness" in
         claude) dir="$root/.claude/commands" ;;
         opencode) dir="$root/.opencode/commands" ;;

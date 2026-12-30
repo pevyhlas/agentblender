@@ -2,11 +2,20 @@
 
 - **Name**: <project>
 - **Intent owner**: <human who owns outcomes and consequential choices>
-- **Rigor**: light
+- **Rigor**: light [prdkit:unconfirmed]
 
-`Rigor: full` also makes medium review findings block and requires independent review of every
-substantive change; `light` follows the tiers in `.prdkit/workflows/protocol.md`. The review
-check reads Rigor from the trusted integration branch, so a change to it applies after it merges.
+When the owner chooses `light` or `full`, set that value and remove the bracketed marker.
+`Rigor: full` makes medium review findings block and requires independent review of every
+substantive change. `light` follows the tiers in `.prdkit/workflows/protocol.md`. To require
+independent review of every substantive change while keeping medium findings advisory, use
+`light` and state the extra review under **Review and checks**. The review check reads Rigor
+from the trusted integration branch, so a change to it applies after it merges.
+
+Keep authority, review tiers, concerns and rigor here. Update a rule in place rather than
+adding an amendment history. For binding detail, declare paths with SHA-256 pins
+under `## Binding policies` as described in `.prdkit/workflows/configure.md`.
+Ordinary links to procedures do not make them binding. The advisory
+budget is 150 reading lines; each 100 characters of a long line count as another line.
 
 ## Action policy
 
