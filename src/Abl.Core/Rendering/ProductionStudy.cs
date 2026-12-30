@@ -4,7 +4,8 @@ namespace Abl.Core.Rendering;
 public sealed record VariantMeasurement(int Index, int Column, int Row, int Width, int Height,
     string Engine, string? BlenderVersion, int? RequestedSamples, int RequestedSeed, double? DurationMs)
 {
-    public int? EffectiveSeed => Engine is "cycles_cpu" or "cycles_gpu" ? RequestedSeed : null;
+    // Cycles can vary its sampling seed per frame. The worker only sets the base value.
+    public int? ConfiguredBaseSeed => Engine is "cycles_cpu" or "cycles_gpu" ? RequestedSeed : null;
 }
 
 /// <summary>One variant or failed attempt. Null observations stay outside their respective denominators.</summary>

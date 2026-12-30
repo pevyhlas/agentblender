@@ -1,0 +1,1 @@
+- 2026-12-30 024-production-studies: Render variant studies and metrics — P1, P3 — complete; OptiX failed, Metal untested — [PR #26](https://github.com/pevyhlas/agentblender/pull/26)

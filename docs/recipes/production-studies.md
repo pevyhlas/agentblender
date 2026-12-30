@@ -31,7 +31,9 @@ raking), `material` (plain, clay, brass, slate) and an optional `profile`
 thickness. `stylized` replaces the finish with bands. The example repeats the
 first row last. `variants[i]` describes `renders[i]`, with zero-based row,
 column, requested samples, engine, dimensions, Blender version, `requestedSeed`,
-Cycles-only `effectiveSeed` and worker render milliseconds when reported.
+Cycles-only `configuredBaseSeed` and worker render milliseconds when reported.
+With animated seeds, Cycles can vary the sampling seed by frame. The worker
+sets the base value and does not report the frame-specific sampling seed.
 The MCP `variants:` line gives shared settings, column count and ordered
 `durationMs` values; `blenderVersions` lists distinct observed versions.
 The contact sheet has an opaque background. Each caption shows the variant
