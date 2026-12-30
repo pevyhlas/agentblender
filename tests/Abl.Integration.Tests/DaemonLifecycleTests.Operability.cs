@@ -18,6 +18,37 @@ namespace Abl.Integration.Tests;
 public sealed partial class DaemonLifecycleTests
 {
     [Fact]
+    public async Task TruncatedStudyStreamPreservesProgressAndReportsTransportFailure()
+    {
+        var file = Path.Combine(PrivateDir("studies"), "study.json");
+        await File.WriteAllTextAsync(file, Core.Trajectories.RecipeStudy.Example);
+        using var limit = new CancellationTokenSource(TimeSpan.FromSeconds(30));
+        using var listener = new System.Net.Sockets.TcpListener(System.Net.IPAddress.Loopback, _port);
+        listener.Start();
+        var pending = RunAsync(["recipe", "study", "--request", file, "--json"]);
+        using (var client = await listener.AcceptTcpClientAsync(limit.Token))
+        {
+            await using var stream = client.GetStream();
+            using var reader = new StreamReader(stream);
+            var size = 0;
+            while (await reader.ReadLineAsync(limit.Token) is { Length: > 0 } line)
+                if (line.StartsWith("Content-Length:", StringComparison.OrdinalIgnoreCase))
+                    size = int.Parse(line.Split(':')[1], System.Globalization.CultureInfo.InvariantCulture);
+            Assert.InRange(size, 1, 16384);
+            Assert.Equal(size, await reader.ReadBlockAsync(new char[size], limit.Token));
+            const string first = "{\"progress\":{\"completed\":[\"shield.warm\"]}}\n";
+            var response = "HTTP/1.1 200 OK\r\nContent-Type: application/x-ndjson\r\nTransfer-Encoding: chunked\r\n\r\n" +
+                $"{first.Length:x}\r\n{first}\r\n"; // Disconnect without the terminating zero chunk.
+            await stream.WriteAsync(System.Text.Encoding.ASCII.GetBytes(response), limit.Token);
+        }
+        var result = await pending;
+        Assert.Equal(1, result.Code);
+        Assert.Empty(result.Stdout);
+        Assert.Contains("shield.warm", result.Stderr);
+        Assert.Contains("study response interrupted", result.Stderr);
+    }
+
+    [Fact]
     public async Task PruneRejectsStudyDryRunBeforeConnecting()
     {
         using var listener = new System.Net.Sockets.TcpListener(System.Net.IPAddress.Loopback, _port);

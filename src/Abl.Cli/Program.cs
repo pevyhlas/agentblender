@@ -274,10 +274,16 @@ catch (AblException ex)
     if (ex.Hint is not null) Console.Error.WriteLine("  hint: " + ex.Hint);
     return 2;
 }
-catch (Exception ex) when (op == "recipe_study" && ex is IOException or UnauthorizedAccessException or JsonException or DecoderFallbackException)
+catch (Exception ex) when (op == "recipe_study" && baseUrl == null &&
+    ex is IOException or UnauthorizedAccessException or JsonException or DecoderFallbackException)
 {
     Console.Error.WriteLine("abl: cannot read UTF-8 study request");
     return 2;
+}
+catch (IOException) when (op == "recipe_study")
+{
+    Console.Error.WriteLine("abl: study response interrupted; inspect the last completed row before retrying");
+    return 1;
 }
 catch (Exception ex) when (op == "batch_run" && ex is IOException or UnauthorizedAccessException or JsonException)
 {
