@@ -92,6 +92,9 @@ All of them: [decisions](architecture/decisions.md).
 
 ## Left open
 
+- [Named recipe studies](architecture/recipe-authoring.md): proposed P1 catalog over
+  P3 recipes and P4 replay. Keep the delivery boundary replaceable.
+
 - MCP transports beyond streamable HTTP, chosen on usage evidence (D-04).
 
 Owner-bound L1 questions (job queue, authentication, sandboxing, desktop fallback) are in the

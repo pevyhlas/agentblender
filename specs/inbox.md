@@ -220,4 +220,26 @@ hashes AB was qualified against.
 
 **If no answer**: option 1.
 
+### Where should a selected study variant survive?
+*2026-12-30 · agent · open*
+
+**ID**: IN-9ae6131b86b3
+**Revision**: 1
+**Kind**: decision
+**Tags**: authoring, references, delivery
+**Related**: [027](changes/027-recipe-authoring.md), [study example](architecture/recipe-authoring.md)
+
+Revisiting a choice on another host requires a durable identity. Consumer artwork
+must remain usable when the producer changes.
+
+1. **project — Save a project selection (Recommended)**: preserve the keyed study and choice beside producer sources. Consumers pin only the chosen still. Adds a small versioned input contract.
+2. **delivery — Retain only existing deliveries and bundles**: avoid a new file, but lose the editable selection after disposing of local state.
+
+**If no answer**: keep the current delivery and bundle contracts. No new persistent state.
+
+**Answer**:
+**Answer date**:
+**Answer source**:
+**Answer revision**:
+
 ## Your direction
