@@ -3,6 +3,9 @@
 Optional unset values use the defaults. Engineering policy lives in the constitution.
 
 ## Configuration
+- review-host: github
+- review-publishers: bot:359838583
+- review-owner: user:115473806
 
 - adoption-manifest-sha256: 5d9d379632a361d26f5f3a630632603f702ab303b56bde62590bcbaf5f6fd390
 
@@ -18,6 +21,6 @@ tag into the gitignored `.product-kit/`, preview with `bash .product-kit/scripts
 then run `bash .product-kit/scripts/init.sh --upgrade --copy` from a clean checkout.
 Update `adoption-manifest-sha256`, the source revision and notices in the same commit.
 
-The native review gate (`check-review.sh --pr`) is not configured: it needs trusted
-`review-host`, `review-publishers` and `review-owner` entries naming separate reviewer
-identities, which is an owner decision. Until then reviewer verdicts are recorded as PR comments.
+The independent publisher is `pevyhlas-agents-reviews[bot]`. The owner is `pevyhlas`.
+The maker `pevyhlas-agents[bot]` cannot supply either verdict. See the constitution
+for the project rule on PR comments. Product-Kit itself reads submitted reviews only.

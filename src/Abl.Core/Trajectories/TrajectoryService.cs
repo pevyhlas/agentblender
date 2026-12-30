@@ -565,9 +565,9 @@ public sealed class TrajectoryService(
 
     internal static string VariantLabel(int index, JsonObject parameters, int cell)
     {
-        // sheet.py draws at x+4 with a 12 px advance and clips only at the canvas edge.
-        // Leave the same inset on both sides. Never display a partial value as a setting.
-        var capacity = (cell - 8) / 12;
+        // sheet.py needs 4 px of inset, then 12 px per advance and 10 for the last glyph.
+        // Keep complete fields within the cell even when the canvas extends beyond it.
+        var capacity = cell < 14 ? 0 : 1 + (cell - 14) / 12;
         var id = $"v{index}";
         if (capacity < id.Length) return "";
         var label = id;

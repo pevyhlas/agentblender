@@ -21,13 +21,14 @@ public sealed class ProductionStudyTests
         Assert.Equal("v0 view:icon id:42", TrajectoryService.VariantLabel(0, row, 256));
         Assert.Equal("v1 gain:-2.5", TrajectoryService.VariantLabel(1,
             new JsonObject { ["scale"] = "50%", ["gain"] = -2.5 }, 256));
-        Assert.Equal("v12", TrajectoryService.VariantLabel(12, row, 44));
-        Assert.Empty(TrajectoryService.VariantLabel(12, row, 43));
+        Assert.Equal("v10", TrajectoryService.VariantLabel(10, row, 40));
+        Assert.Equal("v12", TrajectoryService.VariantLabel(12, row, 38));
+        Assert.Empty(TrajectoryService.VariantLabel(12, row, 37));
         Assert.Empty(TrajectoryService.VariantLabel(0, row, 1));
         for (var width = 1; width <= 256; width++)
         {
             var text = TrajectoryService.VariantLabel(0, row, width);
-            Assert.True(text.Length == 0 || text.Length * 12 + 8 <= width);
+            Assert.True(text.Length == 0 || 4 + (text.Length - 1) * 12 + 10 <= width);
         }
     }
 
@@ -36,7 +37,7 @@ public sealed class ProductionStudyTests
     [InlineData("cycles_gpu", 19)]
     [InlineData("eevee", null)]
     [InlineData("workbench", null)]
-    public void McpSummaryUsesRestUnitsAndCyclesOnlySeed(string engine, int? effective)
+    public void McpSummaryUsesRestUnitsAndCyclesOnlyBaseSeed(string engine, int? configured)
     {
         var result = new BatchResult(["a", "b"], "sheet", "local")
         {
@@ -47,10 +48,12 @@ public sealed class ProductionStudyTests
         };
         var rest = JsonSerializer.SerializeToNode(result, JsonSerializerOptions.Web)!["variants"]!;
         var compact = JsonNode.Parse(AblTools.VariantSummary(result, 2))!;
-        Assert.Equal(effective, compact["effectiveSeed"]?.GetValue<int>());
+        Assert.Equal(configured, compact["configuredBaseSeed"]?.GetValue<int>());
+        Assert.False(compact.AsObject().ContainsKey("effectiveSeed"));
+        Assert.False(rest[0]!.AsObject().ContainsKey("effectiveSeed"));
         Assert.Equal(19, compact["requestedSeed"]!.GetValue<int>());
         Assert.Single(compact["blenderVersions"]!.AsArray());
-        foreach (var key in new[] { "engine", "width", "height", "requestedSamples", "requestedSeed", "effectiveSeed" })
+        foreach (var key in new[] { "engine", "width", "height", "requestedSamples", "requestedSeed", "configuredBaseSeed" })
             Assert.True(JsonNode.DeepEquals(rest[0]![key], compact[key]));
         for (int i = 0; i < 2; i++)
             Assert.True(JsonNode.DeepEquals(rest[i]!["durationMs"], compact["durationMs"]![i]));

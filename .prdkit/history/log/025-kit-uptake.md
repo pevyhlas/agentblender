@@ -1,0 +1,1 @@
+- 2026-12-30 025-kit-uptake: Upgrade Product-Kit to 3.14.1 — C-01, C-09 — tooling only; worker unchanged — [PR #27](https://github.com/pevyhlas/agentblender/pull/27) · **Tags**: tooling

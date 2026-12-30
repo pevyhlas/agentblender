@@ -1,0 +1,1 @@
+- 2026-12-30 026-pv-identity: PV attribution and pinned receiver lookup — P1 — complete; worker unchanged — [PR #28](https://github.com/pevyhlas/agentblender/pull/28) · **Tags**: packaging

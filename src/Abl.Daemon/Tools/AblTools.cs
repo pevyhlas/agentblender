@@ -220,7 +220,7 @@ public sealed class AblTools(
             first.Engine,
             first.RequestedSamples,
             first.RequestedSeed,
-            first.EffectiveSeed,
+            first.ConfiguredBaseSeed,
             blenderVersions = batch.Variants.Select(v => v.BlenderVersion).Distinct(),
             durationMs = batch.Variants.Select(v => v.DurationMs)
         }, JsonSerializerOptions.Web);
