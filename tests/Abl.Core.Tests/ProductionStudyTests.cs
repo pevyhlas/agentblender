@@ -10,6 +10,25 @@ namespace Abl.Core.Tests;
 
 public sealed class ProductionStudyTests
 {
+    [Fact]
+    public void ContactSheetLabelsStayInsideEachCellAndKeepCompleteFields()
+    {
+        var row = new JsonObject
+        {
+            ["view"] = "icon", ["lighting"] = "raking", ["id"] = 42,
+            ["shapes"] = new JsonArray(1, 2), ["ß"] = 1
+        };
+        Assert.Equal("v0 view:icon id:42", TrajectoryService.VariantLabel(0, row, 256));
+        Assert.Equal("v12", TrajectoryService.VariantLabel(12, row, 44));
+        Assert.Empty(TrajectoryService.VariantLabel(12, row, 43));
+        Assert.Empty(TrajectoryService.VariantLabel(0, row, 1));
+        for (var width = 1; width <= 256; width++)
+        {
+            var text = TrajectoryService.VariantLabel(0, row, width);
+            Assert.True(text.Length == 0 || text.Length * 12 + 8 <= width);
+        }
+    }
+
     [Theory]
     [InlineData("cycles_cpu", 19)]
     [InlineData("cycles_gpu", 19)]

@@ -475,7 +475,7 @@ public sealed class TrajectoryService(
             renders.Add(outPath);
             progress?.Invoke(renders.Count);
             if (passesPath is not null) passesPaths!.Add(passesPath);
-            labels.Add($"v{i} {Compact(paramTable[i])}");
+            labels.Add(VariantLabel(i, paramTable[i], Math.Min(plan.LongEdge, 256)));
         }
 
         var sheetPath = Path.Combine(outDir, "sheet.png");
@@ -561,6 +561,21 @@ public sealed class TrajectoryService(
         return merged;
     }
 
-    private static string Compact(JsonObject parameters) =>
-        string.Join(" ", parameters.Select(kv => $"{kv.Key}:{kv.Value?.ToJsonString().Trim('"')}"));
+    internal static string VariantLabel(int index, JsonObject parameters, int cell)
+    {
+        // sheet.py draws at x+4 with a 12 px advance and clips only at the canvas edge.
+        // Leave the same inset on both sides. Never display a partial value as a setting.
+        var capacity = (cell - 8) / 12;
+        var id = $"v{index}";
+        if (capacity < id.Length) return "";
+        var label = id;
+        foreach (var (key, value) in parameters)
+        {
+            if (value is not JsonValue || !key.All(char.IsAscii)) continue;
+            var field = $" {key}:{value.ToJsonString().Trim('"')}";
+            if (label.Length + field.Length <= capacity)
+                label += field;
+        }
+        return label;
+    }
 }

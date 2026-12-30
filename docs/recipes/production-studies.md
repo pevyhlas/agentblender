@@ -20,7 +20,7 @@ abl trajectory freeze "$sid" --name "$artifact" --json
 abl batch run "$artifact" --params-file worker/recipes/examples/studies.json \
   --columns 2 --res 256 --engine cycles_cpu --samples 8 --seed 7 --json > "$d/batch.json"
 jq '{tier, device, variants, renders, contactSheet}' "$d/batch.json"
-abl scene exec "$sid" --script "$d/sheet.py" --json
+abl scene exec "$sid" --script "$d/sheet.py" --params '{"cells":128}' --json
 abl render final --session "$sid" --engine cycles_cpu --res 512 --samples 8 \
   --seed 7 --out "$d/icons.png" --json
 ```
@@ -34,13 +34,16 @@ column, requested samples, engine, dimensions, Blender version, `requestedSeed`,
 Cycles-only `effectiveSeed` and worker render milliseconds when reported.
 The MCP `variants:` line gives shared settings, column count and ordered
 `durationMs` values; `blenderVersions` lists distinct observed versions.
-The labelled contact sheet has an
-opaque background; retain the individual files.
+The contact sheet has an opaque background. Each caption shows the variant
+index and complete scalar fields that fit; very small cells can be unlabelled.
+Retain the input table and individual files for the full settings and pixels.
 
 `sheet` accepts `icons` (1–64 lists of relief shapes), `cells` (4–128,
 262144 total surface quads), lighting and material. Use a square resolution
 divisible by `ceil(sqrt(count))`. Cells run left to right from the top left,
 with 10% geometric inset per edge. The default has three cells in a 2×2 grid.
+The example increases the mesh resolution from 48 to 128 to reduce stepped
+edges; lower it for larger grids to stay within the total quad budget.
 Pass the transparent render to AgentGraphicDesign's `RuntimeReview.ExtractIconGrid`
 and check every crop for visible content and border violations.
 
