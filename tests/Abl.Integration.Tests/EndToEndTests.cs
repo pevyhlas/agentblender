@@ -220,7 +220,7 @@ public class EndToEndTests
             using var summary = JsonDocument.Parse(measurements["variants: ".Length..]);
             Assert.Equal(4, summary.RootElement.GetProperty("durationMs").GetArrayLength());
             Assert.Equal(2, summary.RootElement.GetProperty("columns").GetInt32());
-            Assert.Equal(JsonValueKind.Null, summary.RootElement.GetProperty("effectiveSeed").ValueKind);
+            Assert.Equal(JsonValueKind.Null, summary.RootElement.GetProperty("configuredBaseSeed").ValueKind);
 
             await CallTextAsync(client, "session_close", new() { ["session"] = branched }, ct);
             await CallTextAsync(client, "session_close", new() { ["session"] = session }, ct);
