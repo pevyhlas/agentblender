@@ -571,9 +571,11 @@ public sealed class TrajectoryService(
         var label = id;
         foreach (var (key, value) in parameters)
         {
-            if (value is not JsonValue || !key.All(char.IsAscii)) continue;
+            if (value is not JsonValue || key.Length + label.Length + 2 > capacity) continue;
             var field = $" {key}:{value.ToJsonString().Trim('"')}";
-            if (label.Length + field.Length <= capacity)
+            // An unsupported glyph (e.g. the percent sign) would silently disappear.
+            if (label.Length + field.Length <= capacity &&
+                field.All(c => char.IsAsciiLetterOrDigit(c) || " -_.:/+".Contains(c)))
                 label += field;
         }
         return label;

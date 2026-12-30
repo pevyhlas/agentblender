@@ -19,6 +19,8 @@ public sealed class ProductionStudyTests
             ["shapes"] = new JsonArray(1, 2), ["ß"] = 1
         };
         Assert.Equal("v0 view:icon id:42", TrajectoryService.VariantLabel(0, row, 256));
+        Assert.Equal("v1 gain:-2.5", TrajectoryService.VariantLabel(1,
+            new JsonObject { ["scale"] = "50%", ["gain"] = -2.5 }, 256));
         Assert.Equal("v12", TrajectoryService.VariantLabel(12, row, 44));
         Assert.Empty(TrajectoryService.VariantLabel(12, row, 43));
         Assert.Empty(TrajectoryService.VariantLabel(0, row, 1));

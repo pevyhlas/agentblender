@@ -35,7 +35,8 @@ Cycles-only `effectiveSeed` and worker render milliseconds when reported.
 The MCP `variants:` line gives shared settings, column count and ordered
 `durationMs` values; `blenderVersions` lists distinct observed versions.
 The contact sheet has an opaque background. Each caption shows the variant
-index and complete scalar fields that fit; very small cells can be unlabelled.
+index and complete scalar fields that fit the cell and bitmap font. Very small
+cells can be unlabelled.
 Retain the input table and individual files for the full settings and pixels.
 
 `sheet` accepts `icons` (1–64 lists of relief shapes), `cells` (4–128,
