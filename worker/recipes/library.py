@@ -5,10 +5,11 @@ from pathlib import Path
 
 
 _ROOT = Path(__file__).resolve().parent
-_MODULES = ("relief", "studio", "stylize")
+_MODULES = ("relief", "presets", "studio", "stylize")
 _EXAMPLES = {
-    "relief": (("relief", "studio"), ("tile.py",)),
-    "stylized": (("relief", "studio", "stylize"), ("tile.py", "bands.py")),
+    "sheet": (("relief", "studio"), ("sheet.py",)),
+    "relief": (("relief", "presets", "studio"), ("tile.py",)),
+    "stylized": (("relief", "presets", "studio", "stylize"), ("tile.py", "bands.py")),
     "recolor": (("stylize",), ("recolor.py",)),
 }
 
@@ -16,6 +17,8 @@ _EXAMPLES = {
 def compose(modules, body):
     """Return one portable script. Body is trusted source; data belongs in params."""
     selected = set(modules)
+    if "studio" in selected:
+        selected.add("presets")
     unknown = selected.difference(_MODULES)
     if unknown:
         raise ValueError(f"Unknown recipe modules: {sorted(unknown)}")

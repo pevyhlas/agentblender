@@ -44,9 +44,14 @@ internal static class PublicDeliveryFixture
                 try { if ((await http.GetAsync("/healthz", deadline.Token)).IsSuccessStatusCode) break; } catch (HttpRequestException) { }
                 await Task.Delay(100, deadline.Token);
             }
-            var opened = await Post("session_open", new() { ["project"] = "qualified-still" });
+            var opened = await CliJson("session", "open", "--project", "qualified-still");
             var session = opened["id"]!.GetValue<string>();
             await Post("scene_exec", new() { ["session"] = session, ["script"] = recipe });
+            var final = await CliJson("render", "final", "--session", session, "--engine", "cycles_cpu",
+                "--res", "64", "--samples", "2", "--out", Path.Combine(state, "fixture.png"));
+            Assert.True(File.Exists(final["path"]!.GetValue<string>()));
+            Assert.True(File.Exists(final["sidecarPath"]!.GetValue<string>()));
+            Assert.True(final["durationMs"]!.GetValue<double>() >= 0);
             await Post("trajectory_freeze", new() { ["session"] = session, ["name"] = name });
             await Post("session_close", new() { ["session"] = session });
             var request = new JsonObject
@@ -76,7 +81,10 @@ internal static class PublicDeliveryFixture
             var mcpPayload = textResult.Split('\n').Single(line => line.StartsWith("payload:")).Split(':', 2)[1].Trim();
             Assert.NotEqual(exported["payloadDir"]!.GetValue<string>(), mcpPayload);
             Assert.True(Abl.Core.Delivery.DeliveryPayload.Verify(Path.GetDirectoryName(mcpPayload)!).Pass);
-            DeliveryExportTests.AssertSamples(mcpPayload, width, height);
+            var mcpPixels = DeliveryExportTests.AssertSamples(mcpPayload, width, height);
+            var restPixels = DeliveryExportTests.AssertSamples(exported["payloadDir"]!.GetValue<string>(), width, height);
+            Assert.Equal(Abl.Core.Delivery.AgdStillDescriptor.Hash(restPixels),
+                Abl.Core.Delivery.AgdStillDescriptor.Hash(mcpPixels));
             if (width != height) return exported; // The square fixture also exercises unrelated CLI error paths.
             using var missing = await http.PostAsync("/api/ops/delivery_verify", new StringContent(
                 new JsonObject { ["payload"] = Path.Combine(destination, "absent-generation") }.ToJsonString(), Encoding.UTF8, "application/json"));
@@ -133,6 +141,15 @@ internal static class PublicDeliveryFixture
                 Assert.Contains("zero/one parameter row", await cliError);
             }
             return exported;
+            async Task<JsonObject> CliJson(params string[] args)
+            {
+                var command = AblCli.Start([.. args, "--json"]);
+                command.Environment["ABL_URL"] = $"http://127.0.0.1:{port}";
+                var result = await AblCli.RunAsync(command, TimeSpan.FromSeconds(60));
+                Assert.True(result.Code == 0, result.Stderr);
+                return JsonNode.Parse(result.Stdout)!.AsObject();
+            }
+
             async Task<JsonObject> Post(string op, JsonObject body)
             {
                 using var response = await http.PostAsync("/api/ops/" + op, new StringContent(body.ToJsonString(), Encoding.UTF8, "application/json"));

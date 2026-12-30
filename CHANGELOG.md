@@ -1,6 +1,11 @@
 # Changelog
 
-## Unreleased — first public release (fresh history)
+## Unreleased — 0.3.0-preview.1 candidate
+
+Session, scene execution/preview, trajectory freeze, final render and batch CLI
+responses support `--json`. Batches include ordered variant timings and grid positions.
+[Production studies](docs/recipes/production-studies.md) add studio presets,
+transparent icon sheets and opt-in cost, recovery and repeatability summaries.
 
 The [source recipes](docs/recipes/README.md) include self-contained operations
 for procedural relief and stylized shading. They run in a fresh Blender session.

@@ -170,6 +170,9 @@ try
         return 1;
     }
 
+    if (flags.ContainsKey("json") && OperationJson.Supports(op))
+        return OperationJson.Write(payload, response.IsSuccessStatusCode, Console.Out, Console.Error);
+
     if (!response.IsSuccessStatusCode)
     {
         foreach (var line in CliText.ErrorLines(payload))
@@ -207,6 +210,11 @@ catch (AblException ex)
 catch (Exception ex) when (op == "batch_run" && ex is IOException or UnauthorizedAccessException or JsonException)
 {
     Console.Error.WriteLine("abl: cannot read batch parameters; provide --params-file with a JSON array of objects");
+    return 2;
+}
+catch (Exception ex) when (op == "scene_exec" && ex is IOException or UnauthorizedAccessException or JsonException)
+{
+    Console.Error.WriteLine("abl: scene exec needs a readable --script file and valid --params JSON");
     return 2;
 }
 catch (Exception ex) when (op == "scene_inspect" && ex is IOException or UnauthorizedAccessException)
@@ -655,6 +663,8 @@ static void PrintUsage()
           abl daemon uninstall-service [--json]     remove it (refused while it runs)
           abl --version [--json]                    version; --json adds the Blender line and worker digest
 
+          Add --json to session open/list/close, scene exec/preview, trajectory freeze,
+          render final or batch run for one JSON response (daemon errors on stderr).
           abl session open --project P          abl session list
           abl session close <session>
           abl scene state <session> [--full]

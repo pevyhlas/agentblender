@@ -36,6 +36,14 @@ public class BatchContactSheetTests(BlenderFixture fixture)
 
         // SC-003: nine disk renders, ONE returned montage.
         Assert.Equal(9, result.Renders.Count);
+        Assert.Equal(9, result.Variants.Count);
+        Assert.All(result.Variants, (row, index) =>
+        {
+            Assert.Equal((index, index % 3, index / 3), (row.Index, row.Column, row.Row));
+            Assert.Equal((96, 96, "eevee"), (row.Width, row.Height, row.Engine));
+            Assert.NotNull(row.BlenderVersion);
+            Assert.True(row.DurationMs >= 0);
+        });
         Assert.All(result.Renders, p => Assert.True(new FileInfo(p).Length > 0));
         Assert.True(new FileInfo(result.ContactSheet).Length > 0);
         var outDir = Path.GetDirectoryName(result.ContactSheet)!;

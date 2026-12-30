@@ -24,6 +24,7 @@ public sealed record BatchResult(IReadOnlyList<string> Renders, string ContactSh
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? FallbackReason = null,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] RenderDevice? Device = null)
 {
+    public IReadOnlyList<VariantMeasurement> Variants { get; init; } = [];
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public string? FallbackHint => FallbackReason == "worker_upgrade_required" ? WorkerTransfers.UpgradeHint : null;
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
@@ -405,6 +406,7 @@ public sealed class TrajectoryService(
         RenderDevice? device = null;
 
         var renders = new List<string>();      // host-side vNN.png — what the caller keeps
+        var variants = new List<VariantMeasurement>();
         var passesPaths = plan.Passes ? new List<string>() : null;
         var labels = new List<string>();
         var remoteInputs = new List<string>();  // worker-side paths, inputs to the remote sheet
@@ -449,6 +451,9 @@ public sealed class TrajectoryService(
                 };
                 var response = await plan.RenderAsync(worker, request, options.RenderTimeout, ct)
                     .ConfigureAwait(false);
+                variants.Add(new VariantMeasurement(i, i % columns, i / columns, plan.Width, plan.Height,
+                    engine, worker.BlenderVersion, plan.Samples, plan.Seed,
+                    response["duration_ms"]?.GetValue<double>()));
                 // A single batch cannot claim a single device if it changed mid-run.
                 if (response["device"] is JsonObject reported)
                 {
@@ -492,7 +497,7 @@ public sealed class TrajectoryService(
         }
 
         return new BatchResult(renders, sheetPath, tier.ToString().ToLowerInvariant(), Device: device)
-            { PassesPaths = passesPaths, LocalReason = plan.LocalReason };
+            { PassesPaths = passesPaths, LocalReason = plan.LocalReason, Variants = variants.AsReadOnly() };
     }
 
     private static AblException DesktopAttributed(AblException ex) => new(

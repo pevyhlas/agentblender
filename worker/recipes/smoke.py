@@ -10,8 +10,8 @@ def run(name, **params):
     runpy.run_path(name + ".py", init_globals={"params": {"cells": 32, **params}})
     scene = bpy.context.scene
     mesh = scene.objects["Relief"].data
-    assert len(mesh.vertices) == 33**2 + 128 and not mesh.validate()
-    if name == "relief":
+    assert len(mesh.vertices) == (3 if name == "sheet" else 1) * (33**2 + 128) and not mesh.validate()
+    if name == "relief" and "material" not in params:
         assert not mesh.materials
     elif name == "stylized":
         assert len(mesh.materials) == 1
@@ -40,8 +40,8 @@ def check_recolor():
     assert duplicate.data.polygons[0].material_index == 0
 
 
-def render(name, **params):
-    scene = run("stylized", **params)
+def render(name, recipe="stylized", **params):
+    scene = run(recipe, **params)
     scene.render.engine = "CYCLES"
     scene.cycles.device = "CPU"
     scene.cycles.samples = 2
@@ -59,6 +59,12 @@ def render(name, **params):
 
 
 check_recolor()
+study = run("relief", view="icon", material="brass", lighting="raking", profile="cut")
+assert study.camera.data.ortho_scale == 2.5
+assert study.objects["Relief"].data.materials[0].pass_index == 2
 pixels = render("study.png")
 assert max(pixels[0::4]) > .5 and max(pixels[1::4]) > .2
 render("extreme.png", thickness=1, shapes=[{"kind": "box", "rx": 2, "ry": 2, "height": 1}])
+sheet = render("sheet.png", "sheet")[3::4]
+# Blender reads rows bottom-up: only the lower right cell should be empty.
+assert [sheet[y * 128 + x] for y in (96, 32) for x in (32, 96)] == [1, 1, 1, 0]

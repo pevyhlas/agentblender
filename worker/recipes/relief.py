@@ -64,3 +64,22 @@ def relief_mesh(shapes, cells=96, thickness=.12):
         faces.append((top, bottom + i, bottom + j, rim[j]))
     faces.append(tuple(reversed(range(bottom, len(vertices)))))
     return vertices, faces
+
+
+def icon_sheet(icons, cells=48):
+    """Pack up to 64 reliefs in a square orthographic view, row-major from top left."""
+    if not isinstance(icons, list) or not 1 <= len(icons) <= 64:
+        raise ValueError("Expected 1 to 64 icons")
+    if type(cells) is not int or not 4 <= cells <= 128 or cells**2 * len(icons) > 262144:
+        raise ValueError("Expected 4..128 cells and at most 262144 total surface quads")
+    side = math.ceil(math.sqrt(len(icons)))
+    center = (side - 1) / 2
+    vertices, faces = [], []
+    for index, shapes in enumerate(icons):
+        tile, polygons = relief_mesh(shapes, cells)
+        dx = (index % side - center) * 2.5
+        dy = (center - index // side) * 2.5
+        offset = len(vertices)
+        vertices.extend((x + dx, y + dy, z) for x, y, z in tile)
+        faces.extend(tuple(offset + i for i in face) for face in polygons)
+    return vertices, faces, side * 2.5

@@ -1,5 +1,8 @@
 # Reusable scene operations
 
+For icon grids, studio presets, variant comparisons and timing reports, see
+[production studies](production-studies.md). `sheet` also needs a fresh session.
+
 Build a relief from shape parameters, then try three-tone shading on the same
 mesh. The [recipe library](../../worker/recipes/library.py) assembles trusted
 Python fragments into one `scene_exec` script. Only the author needs this
