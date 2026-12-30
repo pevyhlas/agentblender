@@ -8,6 +8,31 @@ namespace Abl.Integration.Tests;
 public class BatchContactSheetTests(BlenderFixture fixture)
 {
     [Fact]
+    public async Task AnimatedCyclesFramesReportOnlyTheConfiguredBaseSeed()
+    {
+        if (!fixture.BlenderAvailable) return;
+        const string name = "animated-seed-batch";
+        var session = await fixture.Sessions.OpenAsync(name, default);
+        try
+        {
+            await fixture.Sessions.ExecAsync(session.Id, """
+                import bpy
+                scene = bpy.context.scene
+                scene.cycles.use_animated_seed = True
+                scene.frame_set(params["frame"])
+                """, new JsonObject { ["frame"] = 1 }, default);
+            fixture.Trajectories.Freeze(session.Id, name, null, null);
+        }
+        finally { await fixture.Sessions.CloseAsync(session.Id); }
+
+        var batch = await fixture.Trajectories.BatchAsync(name,
+            [new() { ["frame"] = 1 }, new() { ["frame"] = 2 }],
+            40, 2, "cycles_cpu", default, samples: 1, seed: 19);
+        Assert.Equal(2, batch.Variants.Count);
+        Assert.All(batch.Variants, variant => Assert.Equal(19, variant.ConfiguredBaseSeed));
+    }
+
+    [Fact]
     public async Task NineVariantsYieldNineRendersAndExactlyOneSheet()
     {
         if (!fixture.BlenderAvailable)

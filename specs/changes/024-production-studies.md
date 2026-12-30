@@ -63,6 +63,7 @@ and package identity. Separate hardware observations from synthetic fixtures.
 | A2 | P3.B-10 | tests/test_recipes.py with Blender 5.2.1, including sheet render | 1 | PASS |
 | A3 | R-11 | Tracked-source release bundle, isolated tool install and worker manifest | 2 | PASS |
 | A4 | R-10 | ProductionStudyTests: rates, recovery and missing observations | 3 | PASS |
+| A5 | P1.B-01 | Two animated Cycles frames report the configured base seed; caption IDs fit at 38 px | 1 | PASS |
 
 Linux x64, SDK 10.0.113: CI filter passed 1076 with one filesystem skip
 under umask 022. An initial unfiltered run included manual hardware suites and
@@ -77,10 +78,15 @@ the first and fourth matched exactly. Separate OptiX tests failed because
 Blender reported no GPU backend. No Metal or desktop qualification claimed.
 Rebuild and record the exact publication revision and hashes separately.
 
+The integration review identified an unobserved per-frame seed and excess caption padding.
+The host now labels the configured Cycles base seed and uses the font's final glyph extent.
+Release build, nine production-study tests and six integration tests passed with Blender
+5.2.1, including two animated frames and MCP output. Worker code is unchanged by this fix.
+
 ## State
 
 **Step**: verification
-**Waiting on**: GitHub write access and independent published reviews
-**Next**: submit for CI and host review when publication access is available.
+**Waiting on**: independent review of the integration fixes
+**Next**: publish final evidence on PR #26, close and repeat CI and review on the closing commit.
 <!-- Outcome checkpoint format: .prdkit/scripts/bash/outcome-checkpoint.md -->
 <!-- Verdicts live in publisher-authored PR reviews, never in this record (workflows/review.md). -->
