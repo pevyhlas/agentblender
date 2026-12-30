@@ -28,9 +28,9 @@ Reference example: “name.subname.AndSoOn”.
 
 | Level | ID | Edit | Note |
 |-------|----|------|------|
-| L0 | J-01, J-02, J-04, R-01, R-05, R-11 | propose installed study and repeat edit | No replacement claim |
-| L1 | D-04, D-07, D-09, D-14 | retain thin surfaces, bounded sheets, provider boundary and portable bundle | Study selection needs review |
-| L2 | P1, P3, P4 | proposed host catalog, worker recipes and frozen selection | No new runtime part |
+| L0 | J-01, J-02, J-04, R-01, R-05, R-11, R-14 | installed study and repeat edit | No replacement claim |
+| L1 | D-04, D-07, D-09, D-14 | retain thin surfaces, bounded sheets, provider boundary and portable bundle | Project owns the choice |
+| L2 | P1, P3, P4 | host catalog, worker recipes and frozen selection | No new runtime part |
 
 ## Bounds
 
@@ -86,12 +86,13 @@ Subsequent delivery proofs:
 | A1 | R-04, R-08 | Independent design review and owner decision: project-owned selection | 1 | PASS |
 | A2 | R-03, R-05, Q-04 | Linux Blender 5.2.1: selected RGBA equality, fresh-store replay and interrupted row recovery | 2 | PASS |
 | A3 | R-01, P1.B-01, P1.B-02 | SDK and skills design review; CLI/REST/MCP plan parity | 2 | PASS |
+| A4 | R-14, Q-03 | Installed e72785a: three materials, stale choice rejection, verified still and exact receiver RGBA. Upgrading a private store from 0.3.0-preview.1 preserved both replay digests. | 1 | PASS |
 
 ## State
 
 **Step**: verification
-**Waiting on**: clean package qualification, publication access and hosted CI
-**Next**: verify the installed host, publish on the PV base and recheck before integration.
+**Waiting on**: publication access and hosted CI
+**Next**: attach the exact-source package and cross-tool verification results to the PR and recheck the integration base.
 
 Owner, conversation 2026-12-30, scope and target (1.0.0-experimental.1; no GA promotion):
 

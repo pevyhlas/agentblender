@@ -35,6 +35,7 @@ flowchart LR
 
 ```json
 {
+  "version": 1,
   "study": "shield",
   "recipe": "relief",
   "style": "inventory",
@@ -47,8 +48,9 @@ flowchart LR
 }
 ```
 
-`inventory` is an illustrative, versioned preset for icon view, soft lighting,
-rounded relief and allowed finishes. Validate every row and total render budget
+`shield` is the project key for a fixed geometric relief tile. Changing the key
+does not change the motif. `inventory` sets the default icon view, soft lighting
+and rounded relief. Validate every row and total render budget
 before allocating a session. Never silently drop `materal`. Return a precise row,
 field and allowed spelling. Separate render controls from recipe parameters.
 Show the effective settings and planned count in a dry run. One study operation
