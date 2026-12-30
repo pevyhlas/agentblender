@@ -1,0 +1,1 @@
+- 2026-12-30 027-recipe-authoring: Named studies — P1, P3, P4 — preview — [PR #29](https://github.com/pevyhlas/agentblender/pull/29) · **Tags**: authoring, references, skills, mcp
