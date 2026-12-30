@@ -6,6 +6,11 @@ requirements/<area>.md and keep one line and a link per area here. -->
 
 ## Design
 
+- **R-14 Named studies** (hypothesis, planned: 027-recipe-authoring): keep a
+  study and selection in project sources and deliver one verified still a
+  consumer can retain through producer changes. Journeys: J-01, J-02, J-04.
+  Source: [owner decision](../architecture/recipe-authoring.md).
+
 - **R-01 Agent-only operation** (validated): every capability is operable end to end by a
   non-interactive agent through either MCP or CLI, with one op vocabulary and identical
   semantics; opening a result in Blender's GUI is an inspection affordance, never a step.

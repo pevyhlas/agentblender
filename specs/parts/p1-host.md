@@ -13,6 +13,16 @@ stages deliveries (R-08, J-04), serves inspection (R-09) and emits telemetry (R-
 
 ## Components
 
+### Installed studies
+
+R-14: [study validation and selection](../architecture/recipe-authoring.md)
+live in `RecipeStudy`. P1 resolves a bounded plan before allocating an isolated
+session. P3 recipe fragments execute through existing operations. P4 freezes
+the selected parameters and exact source for clean-store replay. The SDK
+publishes optional Skills from the same guide as the CLI. Enforced by
+`RecipeStudyTests`, `StudyPlanMatchesOverAllThreeSurfacesWithoutOpeningASession`,
+`BatchContactSheetTests` and `tests/installed_study.py`.
+
 ```mermaid
 flowchart LR
   S[surfaces] --> SE[sessions] --> R[rendering]
@@ -115,7 +125,7 @@ Opt-in OpenTelemetry through the op context (P1.I-03): see
 
 ## Interface guarantees
 
-- Op surface: experimental; ops and fields may change in any 0.x release, but never differently
+- Op surface: experimental; ops and fields may change during preview, but never differently
   on one surface than another. Schema: `src/Abl.Core/OpSurface.cs`,
   [public surface](../../docs/public-surface.md).
 - Host verbs and `daemon_status`: see [interfaces](../architecture/interfaces.md).

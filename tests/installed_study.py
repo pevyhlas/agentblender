@@ -1,0 +1,51 @@
+"""Installed host smoke only. No project, Blender, Python SDK or handshake needed."""
+import base64
+import hashlib
+import json
+import sys
+import urllib.request
+
+
+def call(method, **params):
+    params["_meta"] = {"io.modelcontextprotocol/protocolVersion": "2026-07-28",
+                       "io.modelcontextprotocol/clientInfo": {"name": "package-test", "version": "1"},
+                       "io.modelcontextprotocol/clientCapabilities": {}}
+    headers = {"Accept": "application/json, text/event-stream", "Content-Type": "application/json",
+               "MCP-Protocol-Version": "2026-07-28", "MCP-Method": method}
+    if "name" in params:
+        headers["MCP-Name"] = params["name"]
+    if method == "resources/read":
+        headers["MCP-Name"] = params["uri"]
+    rpc = {"jsonrpc": "2.0", "id": 1, "method": method, "params": params}
+    request = urllib.request.Request(f"http://127.0.0.1:{int(sys.argv[1])}/mcp", json.dumps(rpc).encode(), headers)
+    try:
+        response = urllib.request.urlopen(request, timeout=20)
+    except urllib.error.HTTPError as error:
+        raise ValueError(f"{method}: {error.read(1024)!r}") from error
+    with response:
+        if response.headers.get_content_type() == "application/json":
+            return json.load(response)["result"]
+        for line in response:
+            if line.startswith(b"data:") and line[5:].strip():
+                message = json.loads(line[5:])
+                if message.get("id") == 1:
+                    return message["result"]
+    raise ValueError(f"No {method} response")
+
+
+with open(sys.argv[2], encoding="utf-8") as file:
+    guide = json.load(file)
+info = call("server/discover")
+assert "io.modelcontextprotocol/skills" in info["capabilities"]["extensions"]
+skills = call("skills/list")["skills"]
+assert len(skills) == 3
+for skill in skills:
+    uri = skill["uri"]
+    manifest = call("skills/get", uri=uri)
+    entry = call("resources/read", uri=uri)["contents"][0]
+    data = entry["text"].encode() if "text" in entry else base64.b64decode(entry["blob"])
+    assert guide["skills"][skill["frontmatter"]["name"]].encode() in data
+    assert "sha256:" + hashlib.sha256(data).hexdigest() == skill["resources"][0]["digest"]
+    assert uri in json.dumps(manifest)
+result = call("tools/call", name="recipe_study", arguments={"request": dict(guide["example"], dryRun=True)})
+assert json.loads(result["content"][0]["text"])["index"][1]["target"] == "shield.cool"

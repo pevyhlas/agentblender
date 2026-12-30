@@ -56,9 +56,11 @@ substitution until real usage justifies them. Qualify the SDK upgrade separately
 
 ## Tasks
 
-- [ ] T001 Settle project-owned study selections and independent handoff with the owner and design reviewer; selection decision.
-- [ ] T002 After T001, bind approved identity, validation, replay and recovery guarantees to their owners; design trace.
-- [ ] T003 Check SDK v2, optional skills, client compatibility and thin-surface parity against existing host responsibilities; migration review.
+- [x] T001 Confirm project-owned study selections and independent handoff with owner and design reviewer.
+- [x] T002 Bind validation, identity and recovery to P1 and frozen replay to P4.
+- [x] T003 Check SDK v2, optional Skills and thin-surface parity against host responsibilities.
+- [x] (P1) T004 Install a strict relief study operation and skills over SDK 2.x; check all surfaces.
+- [x] (P4) T005 Prove selection and repeat delivery using the existing immutable replay data.
 
 ## Checks
 
@@ -74,22 +76,31 @@ Subsequent delivery proofs:
 - Verify the selected delivery offline and test a different producer at the
   receiver. Measure agent input, retries, latency and production corrections.
 - Check SDK 2.5.0 with the matching logging dependency in an isolated locked
-  build, audit, notices and package smoke. Prove legacy and stateless requests,
+  build, audit, notices and package smoke. Prove default negotiation and stateless requests,
   resource access, guard behavior, no-Skills clients and concurrent sessions.
 
 ## Acceptance
 
 | Item | Proves | Check | Attempts | Result |
 |------|--------|-------|----------|--------|
-| A1 | R-04, R-08 | Independent design and owner decision on selection and handoff | 0 | NOT_RUN |
-| A2 | R-03, R-05, Q-04 | Trace study through validation, isolation and replay | 0 | NOT_RUN |
-| A3 | R-01, P1.B-01, P1.B-02 | SDK and skills design review | 0 | NOT_RUN |
+| A1 | R-04, R-08 | Independent design review and owner decision: project-owned selection | 1 | PASS |
+| A2 | R-03, R-05, Q-04 | Linux Blender 5.2.1: selected RGBA equality, fresh-store replay and interrupted row recovery | 2 | PASS |
+| A3 | R-01, P1.B-01, P1.B-02 | SDK and skills design review; CLI/REST/MCP plan parity | 2 | PASS |
 
 ## State
 
-**Step**: intent
-**Waiting on**: T3 selection decision [IN-9ae6131b86b3](../inbox.md) and independent design review
-**Next**: Resolve T001 before adopting new persistent inputs. No implementation authorized by this proposal.
+**Step**: verification
+**Waiting on**: clean package qualification, publication access and hosted CI
+**Next**: verify the installed host, publish on the PV base and recheck before integration.
 
-Local design branch `027-recipe-authoring` on 026. No PR, active hold or failed
-design attempt. Recheck the integrated PV base before publication. No release action.
+Owner, conversation 2026-12-30, scope and target (1.0.0-experimental.1; no GA promotion):
+
+> Please proceed with full implementation of the plan as discussed.
+>
+> & I approve all PRs that cover this plan until we get to next experimental version - lets make it 1.0.x - you can merge as you go
+
+Local branch `027-recipe-authoring` on 026. Independent design review passed.
+Implementation review requested strict dry-run options, effective scene checks,
+recovery and delivery verification fixes. Follow-up passed after fixes.
+Linux CPU evidence only. Keep the existing worker entry point, transport and
+six-module manifest unchanged. The new recipe fragment runs only on study execution.

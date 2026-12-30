@@ -67,6 +67,52 @@ client configuration files itself.
 Every MCP tool also exists as a REST route (`POST /api/ops/<op>`) and an `abl` verb, with the
 same arguments and results.
 
+## Named relief studies
+
+With the daemon running, use this loop for a fixed relief tile. It needs no scene
+script or explicit session. The example uses `jq` to keep the study in the project.
+
+```sh
+abl recipe guide --json | jq .example > shield.json
+abl recipe study --request shield.json --dry-run --json
+abl recipe study --request shield.json --json > sheet.json
+jq '.batch.contactSheet, .index' sheet.json
+```
+
+Inspect the sheet at the intended size. Check silhouette, light direction and
+fit with neighbouring icons. If `shield.cool` is the choice:
+
+```sh
+jq --slurpfile result sheet.json '. + {select:"shield.cool", expected:$result[0].revision}' shield.json > choice.json
+abl recipe study --request choice.json --out deliveries --json > chosen.json
+jq -e '.verification.pass' chosen.json
+```
+
+MCP `recipe_study` and REST `POST /api/ops/recipe_study` accept `request`
+(the file contents as an object) and optional `out`. For planning add `dryRun:true`
+inside `request`. Skills-aware clients can discover `abl-study`, `abl-select`
+and `abl-deliver` via `skills/list` after checking the extension. SDK 2.5.0
+handles negotiation. No client setup or skill files are written.
+
+Version 1 accepts `study`, `recipe:"relief"`, `style:"inventory"`, `variants`
+and `render`. Keys are case-sensitive ASCII identifiers up to 48 characters;
+start with a letter or underscore, then letters, digits, underscores or hyphens.
+Choose 1–12 distinct variants, each with `key`, `material` (brass, clay, slate
+or plain), optional `view` (icon, study, raised), `lighting` (soft, raking,
+broad) and `profile` (rounded, cut, low). The first option is the default for
+each optional field. `render:{}` uses cycles_cpu, seed 7, 8 samples and 256px.
+Allow cycles_cpu or cycles_gpu, 32–512px, 1–64 samples and at most 67,108,864
+pixel samples across rows. The request is limited to 16 KiB.
+
+`index` uses zero-based coordinates and reports departures from the preset.
+Dry runs lack scene evidence. Live runs check the scene before rendering.
+Changing row order, settings or recipe bytes invalidates `expected`. Compare
+again before reselecting. Without `out` the selection freezes only. On failure,
+inspect the completed targets, output directory and checkpoint before retrying.
+Keep the generation with its replay source and checks; give downstream projects
+only reviewed artwork and provenance. Verification establishes integrity;
+the receiving project decides whether to use the still.
+
 ## The working loop
 
 For runnable examples of mesh construction and shading, start with the

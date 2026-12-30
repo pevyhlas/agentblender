@@ -28,10 +28,10 @@ and is not affiliated with or endorsed by the Blender Foundation.
 
 | Package | License | Copyright | In the `agentblender` package |
 |---------|---------|-----------|-------------------------------|
-| ModelContextProtocol, ModelContextProtocol.AspNetCore, ModelContextProtocol.Core | Apache-2.0 | Model Context Protocol a Series of LF Projects, LLC | yes |
+| ModelContextProtocol, ModelContextProtocol.AspNetCore, ModelContextProtocol.Core, ModelContextProtocol.Extensions.Skills | Apache-2.0 and retained MIT contributions | Model Context Protocol a Series of LF Projects, LLC and contributors | yes |
 | OpenTelemetry, OpenTelemetry.Api, OpenTelemetry.Api.ProviderBuilderExtensions, OpenTelemetry.Extensions.Hosting, OpenTelemetry.Exporter.OpenTelemetryProtocol | Apache-2.0 | OpenTelemetry Authors | yes |
 | Microsoft.Extensions.AI.Abstractions | MIT | .NET Foundation and Contributors | yes |
-| Microsoft.Extensions.Logging.Abstractions, Microsoft.Extensions.DependencyInjection.Abstractions | MIT | .NET Foundation and Contributors | no (the shared framework provides them) |
+| Microsoft.Extensions abstractions (Caching, Configuration, DependencyInjection, Diagnostics, FileProviders, Hosting, Logging), Microsoft.Extensions.Options, Microsoft.Extensions.Primitives, System.Diagnostics.DiagnosticSource | MIT | .NET Foundation and Contributors | yes |
 | Test only: xunit, xunit.runner.visualstudio | Apache-2.0 | .NET Foundation and Contributors | no |
 | Test only: Microsoft.NET.Test.Sdk | MIT | Microsoft Corporation | no |
 
@@ -43,6 +43,9 @@ The `agentblender` tool package redistributes the assemblies marked "yes" unmodi
 carries their notices with it: this file and [LICENSE](LICENSE) at the package root, and under
 [`licenses/`](licenses/):
 
+- [MCP SDK 2.5.0 license transition and MIT attribution](licenses/ModelContextProtocol-LICENSE.txt)
+  and [third-party notices](licenses/ModelContextProtocol-THIRD-PARTY-NOTICES.txt), from
+  [the SDK release](https://github.com/modelcontextprotocol/csharp-sdk/tree/v2.5.0).
 - [`Apache-2.0.txt`](licenses/Apache-2.0.txt): the Apache License 2.0, which applies to the
   bundled ModelContextProtocol and OpenTelemetry assemblies. Neither project ships a NOTICE
   file in its package.
@@ -50,7 +53,7 @@ carries their notices with it: this file and [LICENSE](LICENSE) at the package r
   OpenTelemetry .NET's own third-party notices, verbatim from its packages; they apply to the
   bundled OpenTelemetry assemblies.
 - [`MIT-dotnet.txt`](licenses/MIT-dotnet.txt): the MIT license of the .NET Foundation, which
-  applies to the bundled Microsoft.Extensions.AI.Abstractions assembly.
+  applies to the bundled Microsoft.Extensions and System.Diagnostics assemblies.
 
 `scripts/release-bundle.sh` refuses a package that lacks any of these files. Anyone who
 redistributes the package or its assemblies keeps them alongside.

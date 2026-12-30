@@ -8,6 +8,7 @@ using Abl.Core.Delivery;
 using Abl.Core.Telemetry;
 using Abl.Core.Sessions;
 using Abl.Core.Store;
+using Abl.Core.Trajectories;
 
 // `abl` — thin CLI over the daemon's REST surface (one POST /api/ops/<op> per verb).
 // No business logic here: build the body, post, render the terse output form.
@@ -25,6 +26,16 @@ if (args is ["--version"])
     return 0;
 }
 
+if (args is ["recipe", "guide"])
+{
+    foreach (var skill in RecipeStudy.Guide) Console.WriteLine($"{skill.Key}: {skill.Value}");
+    return 0;
+}
+if (args is ["recipe", "guide", "--json"])
+{
+    Console.WriteLine(JsonSerializer.Serialize(new { skills = RecipeStudy.Guide, example = JsonNode.Parse(RecipeStudy.Example) }));
+    return 0;
+}
 if (args is ["--version", "--json"])
 {
     // 008 FR-014: the package's version, supported Blender line and packaged worker digest.
@@ -106,6 +117,18 @@ Console.CancelKeyPress += cancelHandler;
 
 try
 {
+    if (op == "recipe_study")
+    {
+        var seen = new HashSet<string>();
+        for (var i = 2; i < args.Length; i++)
+        {
+            var flag = args[i];
+            if (flag is not ("--json" or "--dry-run" or "--request" or "--out") || !seen.Add(flag))
+                throw new UsageException("recipe study accepts --request FILE, --out DIR, --dry-run and --json once each");
+            if (flag is "--request" or "--out" && (++i == args.Length || args[i].StartsWith("--", StringComparison.Ordinal)))
+                throw new UsageException($"{flag} needs a value");
+        }
+    }
     var (positionals, flags) = ParseArgs(args.Skip(2).ToArray());
     var body = BuildBody(op, positionals, flags);
     if (op is "delivery_verify" or "delivery_list")
@@ -205,6 +228,11 @@ catch (AblException ex)
 {
     Console.Error.WriteLine($"abl: {ex.Kind}: {ex.Message}");
     if (ex.Hint is not null) Console.Error.WriteLine("  hint: " + ex.Hint);
+    return 2;
+}
+catch (Exception ex) when (op == "recipe_study" && ex is IOException or UnauthorizedAccessException or JsonException or DecoderFallbackException)
+{
+    Console.Error.WriteLine("abl: cannot read UTF-8 study request");
     return 2;
 }
 catch (Exception ex) when (op == "batch_run" && ex is IOException or UnauthorizedAccessException or JsonException)
@@ -311,6 +339,20 @@ static JsonObject BuildBody(string op, List<string> positionals, Dictionary<stri
                 body["params"] = JsonNode.Parse(pj[^1]);
             }
 
+            break;
+        case "recipe_study":
+            if (!flags.TryGetValue("request", out var studyPath))
+                throw new UsageException("recipe study needs --request FILE; see abl recipe guide");
+            using (var input = File.OpenRead(studyPath[^1]))
+            {
+                var bytes = new byte[RecipeStudy.MaxBytes + 1];
+                var length = input.ReadAtLeast(bytes, bytes.Length, throwOnEndOfStream: false);
+                var json = new UTF8Encoding(false, true).GetString(bytes, 0, length);
+                RecipeStudy.Parse(json);
+                body["request"] = JsonNode.Parse(json);
+                if (flags.ContainsKey("dry-run")) body["request"]!["dryRun"] = true;
+            }
+            Flag("out", "out");
             break;
         case "scene_inspect":
             Pos(0, "session");
@@ -523,6 +565,9 @@ static int Render(string op, JsonObject payload)
             PrintDevice(payload);
             PrintFallback(payload);
             break;
+        case "recipe_study":
+            Console.WriteLine(payload.ToJsonString());
+            break;
         case "batch_run":
             Console.WriteLine($"sheet {payload["contactSheet"]} (tier {payload["tier"]})");
             if (payload["passesPaths"] is JsonArray paths)
@@ -588,7 +633,7 @@ static (List<string>, Dictionary<string, List<string>>) ParseArgs(string[] rest)
         if (rest[i].StartsWith("--", StringComparison.Ordinal))
         {
             var name = rest[i][2..];
-            var isValueFlag = name is not ("full" or "force" or "json" or "passes" or "isolate");
+            var isValueFlag = name is not ("full" or "force" or "json" or "passes" or "isolate" or "dry-run");
             if (isValueFlag && i + 1 >= rest.Length)
             {
                 throw new UsageException($"--{name} needs a value");
@@ -649,6 +694,9 @@ static void PrintUsage()
                                                 discover Blender, check paths, merge them into the config file
           abl doctor [--json] [--quick] [--check ID]   diagnose this host (exit 1 when a check fails)
           abl mcp config --client claude|opencode [--json]   print the MCP client entry (writes nothing)
+          abl recipe guide                       show installed study examples and limits
+          abl recipe study --request FILE [--dry-run] [--json] [--out DIR]
+                                                compare variants or deliver a selected still
 
           abl config show [--json]              effective configuration, each key with its source
           abl config path [--json]              where the config file is looked for

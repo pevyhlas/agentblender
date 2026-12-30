@@ -1,7 +1,16 @@
-# Named recipe studies — proposal
+# Named recipe studies
 
-Design for [027](../changes/027-recipe-authoring.md), pending T3 review.
-The example is a proposed request. The current tool still takes a script.
+R-14, change 027-recipe-authoring. Save the keyed study and choice beside the
+producer sources in the project (IN-9ae6131b86b3 r1, project). Consumer references
+pin only the delivered artwork. Existing bundles and deliveries stay independent.
+Adopt MCP SDK 2.x; earlier revisions are available only as built into the SDK.
+No custom fallback or separate support obligation. Source: owner, conversation
+2026-12-30, accepting the two product recommendations:
+
+> yeah all of that makes sense, lets go with that - we should have language, compiler, and then engine parts, keep what we have already built and expand with tranlation to it, adopt the mcp2.0 and new language things. We don't want to support mcp1.0 if not by default.
+
+The installed request is available via `abl recipe guide --json`. The existing
+`scene_exec` still takes a script.
 
 ## Ownership
 
@@ -88,7 +97,7 @@ telemetry opt-in and free of artwork, keys, paths and scripts.
 
 Use the C# SDK v2 line with Streamable HTTP on loopback. Keep the application
 session and checkpoint explicit even on stateless protocol requests. Test direct
-requests, `server/discover`, old initialization, interleaved clients, Host/Origin
+requests, `server/discover`, default negotiation, interleaved clients, Host/Origin
 guards and bounded responses. Load only shipped skill files on demand through
 the optional Skills extension. No consumer writes or authority from skill text.
 Keep deployment, worker protocol, remote routing and the desktop launcher out

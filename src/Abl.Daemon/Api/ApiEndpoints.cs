@@ -66,6 +66,8 @@ public static class ApiEndpoints
                 Int(b, "samples"), Str(b, "out"), Str(b, "lease") ?? "wait",
                 Int(b, "seed") ?? 0, ct, Int(b, "width"), Int(b, "height"),
                 Bool(b, "passes") ?? false, Bool(b, "isolate") ?? false, Int(b, "timeoutSeconds")),
+            ["recipe_study"] = async (b, s, t, d, x, ct) => await RecipeStudy.RunAsync(
+                RecipeStudy.Parse(b["request"]?.ToJsonString() ?? "null"), Str(b, "out"), s, t, d, ct),
             ["batch_run"] = async (b, s, t, d, x, ct) => (object)await t.BatchAsync(
                 Require(b, "artifact"),
                 ParamTable(b),
@@ -119,6 +121,23 @@ public static class ApiEndpoints
     {
         try
         {
+            if (op == "recipe_study")
+            {
+                var response = await AblTelemetry.RunAsync(op, null, null, async () =>
+                {
+                    if (input is not { ValueKind: JsonValueKind.Object } study || !study.TryGetProperty("request", out var request))
+                        throw new AblException("bad_request", "missing study request");
+                    var fields = new HashSet<string>();
+                    foreach (var field in study.EnumerateObject())
+                        if (!fields.Add(field.Name) || field.Name is not ("request" or "out") ||
+                            field.Name == "out" && field.Value.ValueKind != JsonValueKind.String)
+                            throw new AblException("bad_request", "expected request and optional out");
+                    RecipeStudy.Parse(request.GetRawText());
+                    var result = await Handlers[op](JsonNode.Parse(study.GetRawText())!.AsObject(), sessions, trajectories, deliveries, daemonStatus, ct);
+                    return JsonSerializer.Serialize(result, Json);
+                }, PayloadSizing.Utf8Bytes);
+                return (200, response);
+            }
             var body = input is { ValueKind: not JsonValueKind.Null } value
                 ? JsonNode.Parse(value.GetRawText()) as JsonObject ?? throw new AblException("bad_request", "body must be an object")
                 : new JsonObject();

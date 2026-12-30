@@ -18,6 +18,44 @@ namespace Abl.Integration.Tests;
 public sealed partial class DaemonLifecycleTests
 {
     [Fact(Timeout = 120_000)]
+    public async Task StudyPlanMatchesOverAllThreeSurfacesWithoutOpeningASession()
+    {
+        var (startCode, _, error) = await RunAsync(["daemon", "start", "--json", "--timeout", "60"]);
+        Assert.True(startCode == 0, error);
+        var request = JsonNode.Parse(Core.Trajectories.RecipeStudy.Example)!.AsObject();
+        var file = Path.Combine(PrivateDir("studies"), "study.json");
+        await File.WriteAllTextAsync(file, request.ToJsonString());
+        foreach (var flag in new[] { "--dryrun", "--dry-run --dry-run", "--material brass" })
+            Assert.Equal(2, (await RunAsync(["recipe", "study", "--request", file, .. flag.Split(' '), "--json"])).Item1);
+        var (exit, stdout, stderr) = await RunAsync(["recipe", "study", "--request", file, "--dry-run", "--json"]);
+        Assert.True(exit == 0, stderr);
+        request["dryRun"] = true;
+        using var http = new HttpClient { BaseAddress = new Uri($"http://127.0.0.1:{_port}") };
+        using var response = await http.PostAsync("/api/ops/recipe_study", Json(new JsonObject { ["request"] = request }));
+        var rest = JsonNode.Parse(await response.Content.ReadAsStringAsync());
+        Assert.True(JsonNode.DeepEquals(rest, JsonNode.Parse(stdout)));
+        await using var mcp = await McpClient.CreateAsync(new HttpClientTransport(new() { Endpoint = new Uri(http.BaseAddress, "/mcp") }));
+        var call = await mcp.CallToolAsync("recipe_study", new Dictionary<string, object?> { ["request"] = request });
+        var text = Assert.IsType<ModelContextProtocol.Protocol.TextContentBlock>(Assert.Single(call.Content)).Text;
+        Assert.True(JsonNode.DeepEquals(rest, JsonNode.Parse(text)), text);
+        var resources = await mcp.ListResourcesAsync();
+        Assert.Equal(3, resources.Count(r => r.Uri.StartsWith("skill://abl-", StringComparison.Ordinal)));
+        await using var other = await McpClient.CreateAsync(new HttpClientTransport(new() { Endpoint = new Uri(http.BaseAddress, "/mcp") }));
+        foreach (var (key, body) in Core.Trajectories.RecipeStudy.Guide)
+        {
+            var resource = await other.ReadResourceAsync($"skill://{key}/SKILL.md");
+            var entry = Assert.Single(resource.Contents);
+            var md = entry is ModelContextProtocol.Protocol.TextResourceContents content ? content.Text :
+                System.Text.Encoding.UTF8.GetString(((ModelContextProtocol.Protocol.BlobResourceContents)entry).Blob.Span);
+            Assert.Contains(body, md);
+        }
+        using var sessions = await http.PostAsync("/api/ops/session_list", Json([]));
+        Assert.Empty(JsonNode.Parse(await sessions.Content.ReadAsStringAsync())!["items"]!.AsArray());
+        var refused = await mcp.CallToolAsync("recipe_study", new Dictionary<string, object?> { ["request"] = request, ["dryRun"] = true });
+        Assert.True(refused.IsError);
+    }
+
+    [Fact(Timeout = 120_000)]
     public async Task DaemonStatusIsOneObjectOverMcpRestAndCliAndCarriesNoTokenValue()
     {
         var token = "tok-" + Guid.NewGuid().ToString("N");

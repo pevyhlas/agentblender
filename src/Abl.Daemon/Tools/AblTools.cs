@@ -226,6 +226,20 @@ public sealed class AblTools(
         }, JsonSerializerOptions.Web);
     }
 
+    [McpServerTool(Name = "recipe_study")]
+    [Description("Compare relief variants on one sheet. Send request with study, recipe=relief, style=inventory, variants [{key,material}], render {}. Set dryRun to inspect, then select and expected to freeze the chosen target. Optional out delivers it.")]
+    public Task<IEnumerable<ContentBlock>> RecipeStudyTool(
+        [Description("1..12 variants; material brass/clay/slate/plain, view icon/study/raised, lighting soft/raking/broad, profile rounded/cut/low. Render 32..512 px, 1..64 samples, <=67108864 pixel samples.")] JsonElement request,
+        string? @out = null, CancellationToken ct = default) =>
+        Guard<IEnumerable<ContentBlock>>("recipe_study", null, null, async () =>
+        {
+            var result = await RecipeStudy.RunAsync(RecipeStudy.Parse(request.GetRawText()), @out, sessions, trajectories, delivery, ct);
+            List<ContentBlock> blocks = [new TextContentBlock { Text = JsonSerializer.Serialize(result, JsonSerializerOptions.Web) }];
+            if ((result.Batch?.ContactSheet ?? result.Delivery?.ContactSheet) is { } path)
+                blocks.Add(ImageContentBlock.FromBytes(await File.ReadAllBytesAsync(path, ct), "image/png"));
+            return blocks;
+        });
+
     [McpServerTool(Name = "batch_run")]
     [Description("Run a frozen artifact once per param row (rows overlay frozen params), render each variant to disk, and return ONE labeled contact sheet inline. Delegates to the desktop GPU tier when it is reachable (pixels ship back to this host), else runs locally; the serving tier (local|desktop) is reported, and for Cycles engines the batch's `device`.")]
     public Task<IEnumerable<ContentBlock>> BatchRun(

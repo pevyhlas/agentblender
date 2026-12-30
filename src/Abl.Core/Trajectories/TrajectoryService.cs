@@ -185,7 +185,8 @@ public sealed class TrajectoryService(
         int columns,
         string engine,
         CancellationToken ct, int? width = null, int? height = null, bool passes = false,
-        int recycleEvery = 0, int? samples = null, int seed = 0, int? timeoutSeconds = null)
+        int recycleEvery = 0, int? samples = null, int seed = 0, int? timeoutSeconds = null, Action<int>? progress = null,
+        Action<string>? outputDirectory = null)
     {
         var plan = RenderPlan.Create(res, width, height, engine, samples, seed, passes, recycleEvery,
             timeoutSeconds: timeoutSeconds);
@@ -201,13 +202,14 @@ public sealed class TrajectoryService(
         // Created by RunBatchAsync, so a gpu_unavailable refusal leaves no empty directory.
         var outDir = Path.Combine(
             options.RendersDir, "batch", $"{name}-{DateTime.UtcNow:yyyyMMdd-HHmmss}-{Guid.NewGuid():N}");
+        outputDirectory?.Invoke(outDir);
 
         // FR-004 (T005b): prefer the desktop for this heavy fan-out; a bringup failure falls
         // back to the host's local worker (SC-002). Batch runs on a transient worker either
         // way — no session state is ever at risk.
         string? fallback = null;
         var routed = plan.LocalReason is not null ? null : await TryBatchOnDesktopAsync(artifact, paramTable, plan, columns, engine, outDir,
-                reason => fallback = reason, ct)
+                reason => fallback = reason, ct, progress)
             .ConfigureAwait(false);
         if (routed is not null)
         {
@@ -252,7 +254,7 @@ public sealed class TrajectoryService(
 
             var local = await RunBatchAsync(
                     worker, artifact, paramTable, plan, columns, engine, outDir, gpuLease, WorkerTier.Local,
-                    remoteBasePath: null, ct, RotateAsync, count => completed = count)
+                    remoteBasePath: null, ct, RotateAsync, count => { completed = count; progress?.Invoke(count); })
                 .ConfigureAwait(false);
             return local with { FallbackReason = fallback };
         }
@@ -284,7 +286,7 @@ public sealed class TrajectoryService(
     /// </summary>
     private async Task<BatchResult?> TryBatchOnDesktopAsync(
         FrozenArtifact artifact, IReadOnlyList<JsonObject> paramTable, RenderPlan plan, int columns,
-        string engine, string outDir, Action<string> fallback, CancellationToken ct)
+        string engine, string outDir, Action<string> fallback, CancellationToken ct, Action<int>? progress)
     {
         if (!desktop.IsConfigured) return null;
         if (!await desktop.ProbeAvailableAsync(ct).ConfigureAwait(false))
@@ -327,7 +329,7 @@ public sealed class TrajectoryService(
             {
                 return await RunBatchAsync(
                         worker, artifact, paramTable, plan, columns, engine, outDir,
-                        desktop.GpuLease, WorkerTier.Desktop, remoteBasePath, ct)
+                        desktop.GpuLease, WorkerTier.Desktop, remoteBasePath, ct, progress: progress)
                     .ConfigureAwait(false);
             }
             catch (OperationCanceledException) when (ct.IsCancellationRequested)

@@ -30,6 +30,10 @@ and why the browser-based MCP Inspector is rejected by design.
 
 ## Quick start
 
+For a relief study, run `abl recipe guide --json` after setup. The
+[worked example](docs/agent-guide.md#named-relief-studies) compares three
+materials and freezes one named choice for delivery.
+
 Install **.NET SDK 10.0.113** and **Blender 5.2.1 LTS** separately. Point `ABL_BLENDER` at the
 Blender executable, or put `blender` on `PATH`. AgentBlender never downloads or bundles Blender.
 
@@ -55,7 +59,8 @@ Keep the daemon on loopback. See [security](SECURITY.md).
 ## Status
 
 **Experimental; build from source.** Linux x64 is qualified. macOS/Metal qualification is open;
-no Windows daemon host, motion rendering or family delivery. APIs and formats can change in 0.x.
+no Windows daemon host, motion rendering or family delivery. The 1.0.0-experimental.1
+candidate keeps experimental API and format guarantees.
 See [readiness and roadmap](docs/public-readiness.md), [changelog](CHANGELOG.md) and
 [operation reference](docs/public-surface.md).
 

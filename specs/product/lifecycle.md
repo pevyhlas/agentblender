@@ -24,7 +24,8 @@ repository; Public preview is the matching stage, pending the owner's confirmati
 - **Environment**: Local, the user's own host; the optional Desktop GPU worker; real project
   data that never leaves the host except by export.
 - **Promise**: experimental, interfaces may change: the op surface, configuration, store,
-  bundle and delivery formats may break in any 0.x release, without migration; the CHANGELOG
+  bundle and delivery formats may break during preview, including 1.0.x experimental
+  prereleases, without migration; the CHANGELOG
   says how to upgrade. Security fixes for the latest release only, best effort. Q-01 to Q-04
   are enforced where a test names them.
 - **Exit when**: the deferred hardening the owner requires before GA is built (durable job

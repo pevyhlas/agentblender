@@ -1,4 +1,5 @@
 using System.Text.Json.Nodes;
+using Abl.Core.Trajectories;
 using Xunit;
 
 namespace Abl.Integration.Tests;
@@ -7,6 +8,48 @@ namespace Abl.Integration.Tests;
 [Trait("Category", "BlenderIntegration")]
 public class BatchContactSheetTests(BlenderFixture fixture)
 {
+    [Fact]
+    public async Task StudyInterruptionPreservesTheFirstCompleteRowAndCheckpoint()
+    {
+        if (!fixture.BlenderAvailable) return;
+        using var limit = new CancellationTokenSource(TimeSpan.FromMinutes(2));
+        var study = RecipeStudy.Parse(RecipeStudy.Example) with { Render = new(Res: 64, Samples: 1) };
+        var error = await Assert.ThrowsAsync<Core.AblException>(() => RecipeStudy.RunAsync(study, null,
+            fixture.Sessions, fixture.Trajectories, fixture.Deliveries, limit.Token, _ => limit.Cancel()));
+        Assert.Contains("completed 1: shield.warm", error.Hint);
+        Assert.NotNull(error.LastCheckpoint);
+        Assert.DoesNotContain("output none", error.Hint);
+    }
+
+    [Fact]
+    public async Task StudySelectionFreezesChosenSettingsAndDeliversWithoutOverlay()
+    {
+        if (!fixture.BlenderAvailable) return;
+        using var limit = new CancellationTokenSource(TimeSpan.FromMinutes(3));
+        var study = RecipeStudy.Parse(RecipeStudy.Example) with { Render = new(Res: 96, Samples: 2) };
+        var before = fixture.Sessions.List().Select(s => s.Id).ToArray();
+        var sheet = await RecipeStudy.RunAsync(study, null, fixture.Sessions, fixture.Trajectories, fixture.Deliveries, limit.Token);
+        Assert.Equal(3, sheet.Batch!.Renders.Count);
+        Assert.True(File.Exists(sheet.Batch.ContactSheet));
+        var selected = study with { Select = "shield.cool", Expected = sheet.Revision };
+        var result = await RecipeStudy.RunAsync(selected, Path.Combine(fixture.Root, "chosen"),
+            fixture.Sessions, fixture.Trajectories, fixture.Deliveries, limit.Token);
+        Assert.True(result.Verification!.Pass);
+        Assert.Equal("slate", fixture.Store.GetFrozen(result.Artifact!)!.Ops.Single().Params!["material"]!.GetValue<string>());
+        Assert.True((await fixture.Trajectories.ReplayAsync(result.Artifact!, limit.Token)).Pass);
+        Assert.Equal(PngSampleFixture.Decode(File.ReadAllBytes(sheet.Batch.Renders[1]), 96, 96),
+            PngSampleFixture.Decode(File.ReadAllBytes(result.Delivery!.Images[0]), 96, 96));
+        var fresh = new BlenderFixture();
+        await fresh.InitializeAsync();
+        try
+        {
+            fresh.Trajectories.Import(Path.Combine(result.Delivery.ReplaySourceDir, result.Artifact!));
+            Assert.True((await fresh.Trajectories.ReplayAsync(result.Artifact!, limit.Token)).Pass);
+        }
+        finally { await fresh.DisposeAsync(); }
+        Assert.Equal(before, fixture.Sessions.List().Select(s => s.Id));
+    }
+
     [Fact]
     public async Task NineVariantsYieldNineRendersAndExactlyOneSheet()
     {

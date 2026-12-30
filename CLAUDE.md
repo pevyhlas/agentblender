@@ -8,7 +8,7 @@
 
 Agent-native 3D asset pipeline on Blender (MCP + CLI over warm headless workers,
 checkpointed `.blend` state). **Stage: Public preview** (experimental): surface and formats
-may change in any 0.x release (`specs/product/lifecycle.md`). Read first:
+may change in experimental prereleases (`specs/product/lifecycle.md`). Read first:
 
 1. `.prdkit/memory/constitution.md` — owner, action policy, commands, review and checks,
    principles.
