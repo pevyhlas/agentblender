@@ -11,8 +11,8 @@
     <PackageId>agentblender</PackageId>
     <Title>AgentBlender</Title>
     <Description>Agent-native 3D asset pipeline on Blender: the abl CLI, which also hosts the loopback MCP + REST daemon and ships its Blender worker scripts. Needs the ASP.NET Core 10 runtime and a separately installed Blender 5.2 LTS.</Description>
-    <Authors>AgentBlender contributors</Authors>
-    <Copyright>Copyright (c) 2026 FT Plus</Copyright>
+    <Authors>PV</Authors>
+    <Copyright>Copyright (c) 2026 PV</Copyright>
     <PackageTags>blender;mcp;agents;3d;rendering</PackageTags>
     <PackageLicenseExpression>MIT</PackageLicenseExpression>
     <PackageProjectUrl>https://github.com/pevyhlas/agentblender</PackageProjectUrl>

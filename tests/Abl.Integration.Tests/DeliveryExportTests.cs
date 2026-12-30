@@ -339,10 +339,22 @@ internal static class ToolPaths
     private static string Home => Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
     public static string Cli => Environment.GetEnvironmentVariable("AGD_CLI") ?? Path.Combine(Home, ".local/share/agd/agd-0.3.0/cli/agd");
     public static string Mcp => Environment.GetEnvironmentVariable("AGD_MCP") ?? Path.Combine(Home, ".local/share/agd/agd-0.3.0/mcp/agd-mcp");
+    // Identify candidates by tool and version. The pinned archive digest below
+    // still decides which bytes are admissible, independent of publisher naming.
+    internal static string ReceiverPackage(string store, bool mcp)
+    {
+        var suffix = mcp ? ".agentgraphicdesign.mcp" : ".agentgraphicdesign.cli";
+        return Directory.EnumerateDirectories(store)
+            .Where(path => Path.GetFileName(path).EndsWith(suffix, StringComparison.Ordinal)
+                && Directory.Exists(Path.Combine(path, "0.3.0")))
+            .Select(path => Path.GetFileName(path)).Single();
+    }
+
     public static string VerifiedAssembly(bool mcp)
     {
-        var package = mcp ? "ftplus.agentgraphicdesign.mcp" : "ftplus.agentgraphicdesign.cli";
-        var installed = Path.Combine(Path.GetDirectoryName(Path.GetFullPath(mcp ? Mcp : Cli))!, ".store", package, "0.3.0", package, "0.3.0");
+        var store = Path.Combine(Path.GetDirectoryName(Path.GetFullPath(mcp ? Mcp : Cli))!, ".store");
+        var package = ReceiverPackage(store, mcp);
+        var installed = Path.Combine(store, package, "0.3.0", package, "0.3.0");
         var archivePath = Path.Combine(installed, package + ".0.3.0.nupkg");
         var expectedHash = mcp ? "9e1fa0d23caefcdcc354d68dd7651ac49a8d349a7d631fd264f7384521b8668a"
             : "b029f9338809a7a720690a3ac79d4f220556b5ba66ab0eec72d7201cbcb88ed6";
@@ -370,6 +382,28 @@ internal static class ToolPaths
         return Path.Combine(payload, mcp ? "agd-mcp.dll" : "agd.dll");
     }
 }
+
+public class ReceiverPackageTests
+{
+    [Fact]
+    public void RequiresOneMatchingToolAtThePinnedVersion()
+    {
+        var store = Directory.CreateTempSubdirectory();
+        try
+        {
+            store.CreateSubdirectory("example.agentgraphicdesign.cli/0.3.0");
+            store.CreateSubdirectory("pv.agentgraphicdesign.cli/0.4.0-preview.1");
+            Assert.Equal("example.agentgraphicdesign.cli", ToolPaths.ReceiverPackage(store.FullName, false));
+            Assert.Throws<InvalidOperationException>(() => ToolPaths.ReceiverPackage(store.FullName, true));
+            store.CreateSubdirectory("example.agentgraphicdesign.mcp/0.3.0");
+            Assert.Equal("example.agentgraphicdesign.mcp", ToolPaths.ReceiverPackage(store.FullName, true));
+            store.CreateSubdirectory("other.agentgraphicdesign.cli/0.3.0");
+            Assert.Throws<InvalidOperationException>(() => ToolPaths.ReceiverPackage(store.FullName, false));
+        }
+        finally { store.Delete(true); }
+    }
+}
+
 public sealed class RealAgdFactAttribute : FactAttribute
 {
     public RealAgdFactAttribute()
