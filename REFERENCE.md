@@ -128,6 +128,10 @@ abl trajectory freeze <session> --name hero-v1 && abl replay run hero-v1
 See the [source recipes](docs/recipes/README.md) for portable operation composition,
 procedural relief meshes and stylized shading.
 
+**Structured responses.** Add `--json` to session open/list/close, scene exec/preview,
+trajectory freeze, render final and batch run. Read `.id` from session open, `.path` and
+`.sidecarPath` from render final. See [production studies](docs/recipes/production-studies.md).
+
 **Op scripts.** `scene_exec` (`abl scene exec`) runs a Python script inside the session's
 Blender, so `import bpy` (and the other Blender modules) works there. The script reads its
 arguments from the global dict `params`, built from `--params` (a JSON object; `{}` when

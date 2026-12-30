@@ -8,6 +8,31 @@ namespace Abl.Integration.Tests;
 public class BatchContactSheetTests(BlenderFixture fixture)
 {
     [Fact]
+    public async Task AnimatedCyclesFramesReportOnlyTheConfiguredBaseSeed()
+    {
+        if (!fixture.BlenderAvailable) return;
+        const string name = "animated-seed-batch";
+        var session = await fixture.Sessions.OpenAsync(name, default);
+        try
+        {
+            await fixture.Sessions.ExecAsync(session.Id, """
+                import bpy
+                scene = bpy.context.scene
+                scene.cycles.use_animated_seed = True
+                scene.frame_set(params["frame"])
+                """, new JsonObject { ["frame"] = 1 }, default);
+            fixture.Trajectories.Freeze(session.Id, name, null, null);
+        }
+        finally { await fixture.Sessions.CloseAsync(session.Id); }
+
+        var batch = await fixture.Trajectories.BatchAsync(name,
+            [new() { ["frame"] = 1 }, new() { ["frame"] = 2 }],
+            40, 2, "cycles_cpu", default, samples: 1, seed: 19);
+        Assert.Equal(2, batch.Variants.Count);
+        Assert.All(batch.Variants, variant => Assert.Equal(19, variant.ConfiguredBaseSeed));
+    }
+
+    [Fact]
     public async Task NineVariantsYieldNineRendersAndExactlyOneSheet()
     {
         if (!fixture.BlenderAvailable)
@@ -36,6 +61,14 @@ public class BatchContactSheetTests(BlenderFixture fixture)
 
         // SC-003: nine disk renders, ONE returned montage.
         Assert.Equal(9, result.Renders.Count);
+        Assert.Equal(9, result.Variants.Count);
+        Assert.All(result.Variants, (row, index) =>
+        {
+            Assert.Equal((index, index % 3, index / 3), (row.Index, row.Column, row.Row));
+            Assert.Equal((96, 96, "eevee"), (row.Width, row.Height, row.Engine));
+            Assert.NotNull(row.BlenderVersion);
+            Assert.True(row.DurationMs >= 0);
+        });
         Assert.All(result.Renders, p => Assert.True(new FileInfo(p).Length > 0));
         Assert.True(new FileInfo(result.ContactSheet).Length > 0);
         var outDir = Path.GetDirectoryName(result.ContactSheet)!;

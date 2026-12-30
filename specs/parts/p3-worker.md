@@ -117,7 +117,9 @@ The one image a batch returns (R-05, D-07).
 
 - **P3.B-10 Sheet in the worker**: `contact_sheet` composes labelled renders into one grid PNG
   inside the worker with numpy, never with host-side imaging; remotely it composes from its own
-  kept renders and ships the sheet back. Test:
+  kept renders and ships the sheet back. Separately, the portable `sheet` recipe lays out
+  up to 64 orthographic tiles in 3D for an unlabelled transparent render. Extraction belongs
+  to the consumer's 2D tooling. Tests: `tests/test_recipes.py`,
   `BatchContactSheetTests.NineVariantsYieldNineRendersAndExactlyOneSheet`, `RemoteBatchTests`.
 
 ### Inspection

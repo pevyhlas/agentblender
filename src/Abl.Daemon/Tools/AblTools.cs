@@ -209,6 +209,23 @@ public sealed class AblTools(
         Guard("render_final", session, null, () => sessions.RenderFinalAsync(session, checkpoint, engine, res, samples, @out, lease, seed, ct,
             width, height, passes, isolate, timeoutSeconds));
 
+    internal static string VariantSummary(BatchResult batch, int columns)
+    {
+        var first = batch.Variants[0];
+        return JsonSerializer.Serialize(new
+        {
+            columns,
+            first.Width,
+            first.Height,
+            first.Engine,
+            first.RequestedSamples,
+            first.RequestedSeed,
+            first.ConfiguredBaseSeed,
+            blenderVersions = batch.Variants.Select(v => v.BlenderVersion).Distinct(),
+            durationMs = batch.Variants.Select(v => v.DurationMs)
+        }, JsonSerializerOptions.Web);
+    }
+
     [McpServerTool(Name = "batch_run")]
     [Description("Run a frozen artifact once per param row (rows overlay frozen params), render each variant to disk, and return ONE labeled contact sheet inline. Delegates to the desktop GPU tier when it is reachable (pixels ship back to this host), else runs locally; the serving tier (local|desktop) is reported, and for Cycles engines the batch's `device`.")]
     public Task<IEnumerable<ContentBlock>> BatchRun(
@@ -241,6 +258,7 @@ public sealed class AblTools(
                         + (result.FallbackReason is { } reason ? $"fallback: {reason}\n" : "")
                         + (result.FallbackHint is { } hint ? $"hint: {hint}\n" : "")
                         + (result.LocalReason is { } local ? $"local route: {local}\n" : "")
+                        + "variants: " + VariantSummary(result, columns) + "\n"
                         + string.Join("\n", result.Renders)
                         + (result.PassesPaths is { } paths ? "\n" + string.Join("\n", paths) : ""),
                 },

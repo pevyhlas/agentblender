@@ -12,7 +12,7 @@ are separate claims.
 - Real-Blender integration on a checksummed official download, plus an advisory macOS lane.
 - Active main/release-tag rulesets. Main requires `Validate` and `Build & unit tests`;
   the Blender and macOS jobs are not required checks.
-- Public Product-Kit **1.2.0**, vendored with manifest integrity and upstream attribution.
+- Public Product-Kit **3.1.5**, vendored with manifest integrity and upstream attribution.
 - Reference SDK **10.0.113**; later SDK bands remain a contributor convenience, not CI evidence.
 
 The baseline main run passed all four lanes:
@@ -23,10 +23,13 @@ or release is claimed; restore repository access, publish the branch and run req
 
 ## Before a public packaged release
 
+[PR 7](https://github.com/pevyhlas/agentblender/pull/7) closed the baseline
+launcher bind, child environment and tracked packaging findings, as recorded
+in [operations](../specs/architecture/operations.md). Keep the corresponding
+regressions and package smoke checks in each candidate's evidence.
+
 | Priority | Remaining work | Authority / source |
 |---|---|---|
-| Security blocker | Resolve the independent launcher bind-boundary finding before release; re-review its enforcement | Independent security review of the public baseline; no waiver granted |
-| Packaging / environment | Qualify tracked-only worker packaging and desktop-child environment hygiene | Independent review carry-items; package/source and environment-canary regressions needed |
 | Required | Finish the shared path-trust hardening, delivery support-status provenance and service/test carry-overs | [Change 008](../specs/changes/008-agent-operability.md), T021, T040, T056 and service tasks |
 | Required for macOS claims | Fresh-setup and Metal qualification on real Apple silicon with Blender 5.2.x | [Change 008](../specs/changes/008-agent-operability.md) T074; [change 009](../specs/changes/009-metal-gpu.md) T032–T034 |
 | Release decision | Choose the exact qualified source/version and authorize its public tag, release and checksummed bundle | Maintainer; [inbox](../specs/inbox.md#first-public-release) |

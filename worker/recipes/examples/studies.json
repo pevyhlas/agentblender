@@ -1,0 +1,6 @@
+[
+  {"material":"clay","view":"icon","lighting":"soft","profile":"rounded"},
+  {"material":"brass","view":"icon","lighting":"raking","profile":"cut"},
+  {"material":"slate","view":"raised","lighting":"broad","profile":"low"},
+  {"material":"clay","view":"icon","lighting":"soft","profile":"rounded"}
+]

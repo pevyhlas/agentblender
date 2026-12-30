@@ -10,13 +10,23 @@ from collections import Counter
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "worker"))
 from recipes.library import compose, example
-from recipes.relief import relief_mesh
+from recipes.relief import relief_mesh, icon_sheet
+from recipes.presets import studio_settings, relief_profile
 
 
 DISK = {"kind": "ellipse", "rx": 1, "ry": 1, "height": .5, "softness": 1}
 
 
 class ReliefTests(unittest.TestCase):
+    def test_icon_grid_position_order_and_budget(self):
+        verts, faces, scale = icon_sheet([[DISK]] * 3, 4)
+        self.assertEqual(scale, 5)
+        self.assertEqual(verts[12::41], [(-1.25, 1.25, .5), (1.25, 1.25, .5), (-1.25, -1.25, .5)])
+        self.assertEqual(max(max(face) for face in faces), len(verts) - 1)
+        for count, cells in [(0, 4), (65, 4), (64, 128)]:
+            with self.assertRaises(ValueError):
+                icon_sheet([[DISK]] * count, cells)
+
     def test_smooth_falloff_and_maximum_overlap(self):
         plateau = dict(DISK, kind="box", height=.3, softness=.1)
         vertices, _ = relief_mesh([DISK], cells=4)
@@ -50,6 +60,23 @@ class ReliefTests(unittest.TestCase):
 
 
 class LibraryTests(unittest.TestCase):
+    def test_presets_are_portable_and_closed(self):
+        import json
+        rows = json.loads((Path(__file__).resolve().parents[1] /
+                           "worker/recipes/examples/studies.json").read_text())
+        self.assertEqual(rows[0], rows[-1])
+        for row in rows:
+            camera, light, surface = studio_settings(row["view"], row["lighting"], row["material"])
+            self.assertGreater(camera[1], 2)
+            self.assertGreater(light[1], 0)
+            self.assertEqual(len(surface[0]), 3)
+            self.assertGreater(relief_profile(row["profile"])[1], 0)
+        with self.assertRaises(ValueError):
+            studio_settings(lighting="absent")
+        with self.assertRaises(ValueError):
+            relief_profile([])
+        self.assertIn("def studio_settings", compose(["studio"], ""))
+
     def test_inline_source_with_runtime_params(self):
         body = 'result = relief_mesh(params["shapes"], 4)'
         source = compose(["relief", "relief"], body)
@@ -73,14 +100,14 @@ class LibraryTests(unittest.TestCase):
     def test_shared_mesh_recolor_and_render_bounds(self):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
-            for name in ("relief", "recolor", "stylized"):
+            for name in ("relief", "recolor", "stylized", "sheet"):
                 (root / f"{name}.py").write_text(example(name), encoding="utf-8")
             subprocess.run([
                 os.environ["ABL_BLENDER"], "--background", "--factory-startup",
                 "--python-exit-code", "1", "--python",
                 str(Path(__file__).resolve().parents[1] / "worker/recipes/smoke.py"),
             ], cwd=root, check=True, timeout=90)
-            for name in ("study.png", "extreme.png"):
+            for name in ("study.png", "extreme.png", "sheet.png"):
                 with self.subTest(render=name):
                     self.assertEqual((root / name).read_bytes()[:8], b"\x89PNG\r\n\x1a\n")
 

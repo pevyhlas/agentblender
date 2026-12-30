@@ -215,6 +215,12 @@ public class EndToEndTests
                 cancellationToken: ct);
             Assert.False(batch.IsError == true);
             Assert.Single(batch.Content!.OfType<ImageContentBlock>());
+            var measurements = Assert.Single(batch.Content!.OfType<TextContentBlock>()).Text
+                .Split('\n').Single(line => line.StartsWith("variants: ", StringComparison.Ordinal));
+            using var summary = JsonDocument.Parse(measurements["variants: ".Length..]);
+            Assert.Equal(4, summary.RootElement.GetProperty("durationMs").GetArrayLength());
+            Assert.Equal(2, summary.RootElement.GetProperty("columns").GetInt32());
+            Assert.Equal(JsonValueKind.Null, summary.RootElement.GetProperty("configuredBaseSeed").ValueKind);
 
             await CallTextAsync(client, "session_close", new() { ["session"] = branched }, ct);
             await CallTextAsync(client, "session_close", new() { ["session"] = session }, ct);

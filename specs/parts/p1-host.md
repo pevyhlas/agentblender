@@ -28,7 +28,10 @@ MCP (`/mcp`, streamable HTTP), REST (`/api`, used by the CLI) and CLI verbs over
 with the network guard in front.
 
 - **P1.B-01 Surface parity**: the MCP tool set, REST routes and CLI verbs enumerate the same ops;
-  any drift fails the build. Test: `SurfaceParityTests`.
+  any drift fails the build. Session, execution, preview, freeze, final and batch CLI commands
+  can print the daemon JSON object. Batches report grid positions and render timings. In-process
+  study summaries use explicit local evidence and prices; they never change replay decisions.
+  Tests: `SurfaceParityTests`, `ProductionStudyTests`, `BatchContactSheetTests`, `DeliveryExportTests`.
 - **P1.B-02 Host and Origin guard**: before routing, on every route, a request whose `Host`
   name is not `127.0.0.1`, `localhost` or `[::1]` gets 421 (missing `Host` 400); a present
   `Origin` other than `http://<loopback name>` on the request's port gets 403, `null`

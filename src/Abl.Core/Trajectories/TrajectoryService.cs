@@ -24,6 +24,7 @@ public sealed record BatchResult(IReadOnlyList<string> Renders, string ContactSh
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? FallbackReason = null,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] RenderDevice? Device = null)
 {
+    public IReadOnlyList<VariantMeasurement> Variants { get; init; } = [];
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public string? FallbackHint => FallbackReason == "worker_upgrade_required" ? WorkerTransfers.UpgradeHint : null;
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
@@ -405,6 +406,7 @@ public sealed class TrajectoryService(
         RenderDevice? device = null;
 
         var renders = new List<string>();      // host-side vNN.png — what the caller keeps
+        var variants = new List<VariantMeasurement>();
         var passesPaths = plan.Passes ? new List<string>() : null;
         var labels = new List<string>();
         var remoteInputs = new List<string>();  // worker-side paths, inputs to the remote sheet
@@ -449,6 +451,9 @@ public sealed class TrajectoryService(
                 };
                 var response = await plan.RenderAsync(worker, request, options.RenderTimeout, ct)
                     .ConfigureAwait(false);
+                variants.Add(new VariantMeasurement(i, i % columns, i / columns, plan.Width, plan.Height,
+                    engine, worker.BlenderVersion, plan.Samples, plan.Seed,
+                    response["duration_ms"]?.GetValue<double>()));
                 // A single batch cannot claim a single device if it changed mid-run.
                 if (response["device"] is JsonObject reported)
                 {
@@ -470,7 +475,7 @@ public sealed class TrajectoryService(
             renders.Add(outPath);
             progress?.Invoke(renders.Count);
             if (passesPath is not null) passesPaths!.Add(passesPath);
-            labels.Add($"v{i} {Compact(paramTable[i])}");
+            labels.Add(VariantLabel(i, paramTable[i], Math.Min(plan.LongEdge, 256)));
         }
 
         var sheetPath = Path.Combine(outDir, "sheet.png");
@@ -492,7 +497,7 @@ public sealed class TrajectoryService(
         }
 
         return new BatchResult(renders, sheetPath, tier.ToString().ToLowerInvariant(), Device: device)
-            { PassesPaths = passesPaths, LocalReason = plan.LocalReason };
+            { PassesPaths = passesPaths, LocalReason = plan.LocalReason, Variants = variants.AsReadOnly() };
     }
 
     private static AblException DesktopAttributed(AblException ex) => new(
@@ -556,6 +561,23 @@ public sealed class TrajectoryService(
         return merged;
     }
 
-    private static string Compact(JsonObject parameters) =>
-        string.Join(" ", parameters.Select(kv => $"{kv.Key}:{kv.Value?.ToJsonString().Trim('"')}"));
+    internal static string VariantLabel(int index, JsonObject parameters, int cell)
+    {
+        // sheet.py needs 4 px of inset, then 12 px per advance and 10 for the last glyph.
+        // Keep complete fields within the cell even when the canvas extends beyond it.
+        var capacity = cell < 14 ? 0 : 1 + (cell - 14) / 12;
+        var id = $"v{index}";
+        if (capacity < id.Length) return "";
+        var label = id;
+        foreach (var (key, value) in parameters)
+        {
+            if (value is not JsonValue || key.Length + label.Length + 2 > capacity) continue;
+            var field = $" {key}:{value.ToJsonString().Trim('"')}";
+            // An unsupported glyph (e.g. the percent sign) would silently disappear.
+            if (label.Length + field.Length <= capacity &&
+                field.All(c => char.IsAsciiLetterOrDigit(c) || " -_.:/+".Contains(c)))
+                label += field;
+        }
+        return label;
+    }
 }
