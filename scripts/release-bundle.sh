@@ -134,7 +134,8 @@ for notice in $REQUIRED_NOTICES; do
     printf '%s\n' "$PACKAGED_FILES" | grep -Fqx -- "$notice" || die "$NUPKG lacks $notice"
 done
 NUSPEC="$(unzip -p "$STAGE/$NUPKG" "$PACKAGE_ID.nuspec")" || die "cannot read $PACKAGE_ID.nuspec from $NUPKG"
-for element in '<license type="expression">MIT</license>' '<projectUrl>https://github.com/pevyhlas/agentblender</projectUrl>'; do
+for element in '<authors>PV</authors>' '<copyright>Copyright (c) 2026 PV</copyright>' \
+    '<license type="expression">MIT</license>' '<projectUrl>https://github.com/pevyhlas/agentblender</projectUrl>'; do
     case "$NUSPEC" in
         *"$element"*) ;;
         *) die "$PACKAGE_ID.nuspec lacks $element" ;;
