@@ -6,7 +6,7 @@ requirements/<area>.md and keep one line and a link per area here. -->
 
 ## Design
 
-- **R-14 Named studies** (hypothesis, planned: 027-recipe-authoring): keep a
+- **R-14 Named studies** (hypothesis): keep a
   study and selection in project sources and deliver one verified still a
   consumer can retain through producer changes. Journeys: J-01, J-02, J-04.
   Source: [owner decision](../architecture/recipe-authoring.md).

@@ -96,7 +96,7 @@ public static class DaemonHost
                             () => Task.FromException<object>(error));
                     }
                     catch (AblException) { /* Map the measured rejection below. */ }
-                    return new CallToolResult { IsError = true, Content = [new TextContentBlock { Text = error.Message }] };
+                    return new CallToolResult { IsError = true, Content = [new TextContentBlock { Text = error.Kind + ": " + error.Message }] };
                 }
                 if (context.Params?.Name == "scene_inspect")
                 {

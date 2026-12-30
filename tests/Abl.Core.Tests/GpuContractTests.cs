@@ -20,6 +20,21 @@ public sealed class GpuContractTests
     private const string EngineHint = "pass engine=cycles_cpu or engine=eevee";
     private const string MacSuffix = "; on macOS a daemon started inside an agent sandbox cannot see Metal, see abl doctor gpu.backend";
 
+    [Fact]
+    public async Task StudyGpuRefusalOnlyOffersSupportedRecovery()
+    {
+        await using var h = new GpuHarness(HostPlatform.Linux);
+        var request = JsonNode.Parse(Core.Trajectories.RecipeStudy.Example)!;
+        request["render"]!["engine"] = "cycles_gpu";
+        var (status, body) = await h.RestAsync("recipe_study", new JsonObject { ["request"] = request });
+        Assert.Equal(503, status);
+        Assert.Equal("gpu_unavailable", body["kind"]!.GetValue<string>());
+        var hint = body["hint"]!.GetValue<string>();
+        Assert.Contains("cycles_cpu", hint);
+        Assert.Contains("revision", hint);
+        Assert.DoesNotContain("eevee", hint);
+    }
+
     public static TheoryData<string, string, HostPlatform> GuardedPaths()
     {
         var data = new TheoryData<string, string, HostPlatform>();

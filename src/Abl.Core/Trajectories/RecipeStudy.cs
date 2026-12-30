@@ -16,6 +16,7 @@ public sealed record StudyRender(string Engine = "cycles_cpu", int Seed = 7, int
 public sealed record StudyRequest(string Study, string Recipe, string Style, StudyVariant[] Variants,
     StudyRender Render, string? Select = null, string? Expected = null, bool DryRun = false, int Version = 1);
 public sealed record StudyRow(string Target, int Row, int Column, StudyVariant Settings, string[] Deviations);
+public sealed record StudyProgress(string[] Completed, string Artifact, string? LastCheckpoint, string Output);
 public sealed record StudyResult(string Revision, string RecipeVersion, StudyRender Render, StudyRow[] Index,
     string? Selection, string? Artifact = null, string? Checkpoint = null, BatchResult? Batch = null,
     DeliveryExportResult? Delivery = null, DeliveryVerifyResult? Verification = null)
@@ -118,7 +119,7 @@ public static partial class RecipeStudy
     };
 
     public static async Task<StudyResult> RunAsync(StudyRequest request, string? output, SessionService sessions,
-        TrajectoryService trajectories, DeliveryService delivery, CancellationToken ct, Action<string>? completedTarget = null)
+        TrajectoryService trajectories, DeliveryService delivery, CancellationToken ct, Func<StudyProgress, Task>? progress = null)
     {
         var plan = Plan(request);
         if (output != null && (string.IsNullOrWhiteSpace(output) || plan.Selection == null))
@@ -147,7 +148,8 @@ public static partial class RecipeStudy
                     r.Res, 3, r.Engine, ct, samples: r.Samples, seed: r.Seed, progress: n =>
                     {
                         completed = n;
-                        completedTarget?.Invoke(plan.Index[n - 1].Target);
+                        return progress?.Invoke(new(plan.Index.Take(n).Select(x => x.Target).ToArray(),
+                            name, plan.Checkpoint, directory!)) ?? Task.CompletedTask;
                     },
                     outputDirectory: dir => directory = dir);
                 return plan with { Batch = batch };
@@ -164,8 +166,9 @@ public static partial class RecipeStudy
         {
             var error = ex as AblException;
             var keys = string.Join(", ", plan.Index.Take(completed).Select(x => x.Target));
+            var hint = error?.Kind == "gpu_unavailable" ? GpuGuard.StudyHint : error?.Hint;
             throw new AblException(error?.Kind ?? (ex is OperationCanceledException ? "cancelled" : "io_error"),
-                error?.Message ?? "study interrupted", $"completed {completed}: {keys}; artifact {plan.Artifact ?? "none"}; output {generation ?? directory ?? "none"}. {error?.Hint}",
+                error?.Message ?? "study interrupted", $"completed {completed}: {keys}; artifact {plan.Artifact ?? "none"}; output {generation ?? directory ?? "none"}. {hint}",
                 error?.LastCheckpoint ?? plan.Checkpoint ?? session.Head);
         }
     }

@@ -109,6 +109,15 @@ Dry runs lack scene evidence. Live runs check the scene before rendering.
 Changing row order, settings or recipe bytes invalidates `expected`. Compare
 again before reselecting. Without `out` the selection freezes only. On failure,
 inspect the completed targets, output directory and checkpoint before retrying.
+The CLI writes one JSON progress line to stderr after each completed row, so
+Ctrl-C or a client timeout leaves the last known recovery details available.
+`--json` keeps the final result on stdout. REST clients can opt in with
+`Accept: application/x-ndjson`: read `progress` frames followed by a final
+`status` and `result` frame, checking the final status for operation errors.
+At 32–37 px, two-digit cell indices omit the `v` prefix. Resolve CLI `--out`
+paths from the calling directory; use absolute paths with REST and MCP.
+`delivery.device` and `recipe-snapshot.json` record the configured Cycles
+device. They do not prove execution on that hardware.
 Keep the generation with its replay source and checks; give downstream projects
 only reviewed artwork and provenance. Verification establishes integrity;
 the receiving project decides whether to use the still.

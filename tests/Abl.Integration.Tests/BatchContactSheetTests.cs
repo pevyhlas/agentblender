@@ -40,7 +40,13 @@ public class BatchContactSheetTests(BlenderFixture fixture)
         using var limit = new CancellationTokenSource(TimeSpan.FromMinutes(2));
         var study = RecipeStudy.Parse(RecipeStudy.Example) with { Render = new(Res: 64, Samples: 1) };
         var error = await Assert.ThrowsAsync<Core.AblException>(() => RecipeStudy.RunAsync(study, null,
-            fixture.Sessions, fixture.Trajectories, fixture.Deliveries, limit.Token, _ => limit.Cancel()));
+            fixture.Sessions, fixture.Trajectories, fixture.Deliveries, limit.Token, row =>
+            {
+                Assert.Equal("shield.warm", Assert.Single(row.Completed));
+                Assert.NotNull(row.LastCheckpoint);
+                Assert.True(File.Exists(Path.Combine(row.Output, "v00.png")));
+                return limit.CancelAsync();
+            }));
         Assert.Contains("completed 1: shield.warm", error.Hint);
         Assert.NotNull(error.LastCheckpoint);
         Assert.DoesNotContain("output none", error.Hint);
@@ -60,6 +66,9 @@ public class BatchContactSheetTests(BlenderFixture fixture)
         var result = await RecipeStudy.RunAsync(selected, Path.Combine(fixture.Root, "chosen"),
             fixture.Sessions, fixture.Trajectories, fixture.Deliveries, limit.Token);
         Assert.True(result.Verification!.Pass);
+        Assert.Equal("cpu", result.Delivery!.Device!.Backend);
+        var snapshot = Path.Combine(Path.GetDirectoryName(result.Delivery.PayloadDir)!, "recipe-snapshot.json");
+        Assert.Equal("cpu", JsonNode.Parse(File.ReadAllText(snapshot))!["device"]!["backend"]!.GetValue<string>());
         Assert.Equal("slate", fixture.Store.GetFrozen(result.Artifact!)!.Ops.Single().Params!["material"]!.GetValue<string>());
         Assert.True((await fixture.Trajectories.ReplayAsync(result.Artifact!, limit.Token)).Pass);
         Assert.Equal(PngSampleFixture.Decode(File.ReadAllBytes(sheet.Batch.Renders[1]), 96, 96),

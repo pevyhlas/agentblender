@@ -66,8 +66,6 @@ public static class ApiEndpoints
                 Int(b, "samples"), Str(b, "out"), Str(b, "lease") ?? "wait",
                 Int(b, "seed") ?? 0, ct, Int(b, "width"), Int(b, "height"),
                 Bool(b, "passes") ?? false, Bool(b, "isolate") ?? false, Int(b, "timeoutSeconds")),
-            ["recipe_study"] = async (b, s, t, d, x, ct) => await RecipeStudy.RunAsync(
-                RecipeStudy.Parse(b["request"]?.ToJsonString() ?? "null"), Str(b, "out"), s, t, d, ct),
             ["batch_run"] = async (b, s, t, d, x, ct) => (object)await t.BatchAsync(
                 Require(b, "artifact"),
                 ParamTable(b),
@@ -87,8 +85,8 @@ public static class ApiEndpoints
             ["daemon_status"] = (b, s, t, d, x, ct) => Task.FromResult<object>(x.Build()),
         };
 
-    /// <summary>The handler table's key set — the parity contract test pins it to OpSurface.All.</summary>
-    public static IReadOnlyList<string> Ops { get; } = [.. Handlers.Keys];
+    /// <summary>Study uses the raw JSON handler below so duplicate fields survive validation.</summary>
+    public static IReadOnlyList<string> Ops { get; } = [.. Handlers.Keys, "recipe_study"];
 
     public static void Map(WebApplication app)
     {
@@ -99,8 +97,22 @@ public static class ApiEndpoints
             TrajectoryService trajectories,
             DeliveryService deliveries,
             DaemonStatus daemonStatus,
+            HttpContext context,
             CancellationToken ct) =>
         {
+            if (op == "recipe_study" && context.Request.Headers.Accept == "application/x-ndjson")
+            {
+                var response = context.Response;
+                response.ContentType = "application/x-ndjson";
+                async Task Report(StudyProgress progress)
+                {
+                    await response.WriteAsync(JsonSerializer.Serialize(new { progress }, Json) + "\n", ct);
+                    await response.Body.FlushAsync(ct);
+                }
+                var final = await DispatchAsync(op, input, sessions, trajectories, deliveries, daemonStatus, ct, Report);
+                await response.WriteAsync($"{{\"status\":{final.Status},\"result\":{final.Json}}}\n", ct);
+                return Results.Empty;
+            }
             var (status, json) = await DispatchAsync(op, input, sessions, trajectories, deliveries, daemonStatus, ct);
             return Results.Text(json, "application/json", System.Text.Encoding.UTF8, status);
         });
@@ -117,7 +129,7 @@ public static class ApiEndpoints
         TrajectoryService trajectories,
         DeliveryService deliveries,
         DaemonStatus daemonStatus,
-        CancellationToken ct)
+        CancellationToken ct, Func<StudyProgress, Task>? progress = null)
     {
         try
         {
@@ -132,8 +144,9 @@ public static class ApiEndpoints
                         if (!fields.Add(field.Name) || field.Name is not ("request" or "out") ||
                             field.Name == "out" && field.Value.ValueKind != JsonValueKind.String)
                             throw new AblException("bad_request", "expected request and optional out");
-                    RecipeStudy.Parse(request.GetRawText());
-                    var result = await Handlers[op](JsonNode.Parse(study.GetRawText())!.AsObject(), sessions, trajectories, deliveries, daemonStatus, ct);
+                    var result = await RecipeStudy.RunAsync(RecipeStudy.Parse(request.GetRawText()),
+                        study.TryGetProperty("out", out var output) ? output.GetString() : null,
+                        sessions, trajectories, deliveries, ct, progress);
                     return JsonSerializer.Serialize(result, Json);
                 }, PayloadSizing.Utf8Bytes);
                 return (200, response);

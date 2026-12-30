@@ -3,13 +3,18 @@ using System.Text;
 using System.Text.Json.Nodes;
 using Abl.Core.Rendering;
 using Abl.Core.Store;
+using Abl.Core.Telemetry;
 using Abl.Core.Workers;
 using Microsoft.Extensions.Logging;
 
 namespace Abl.Core.Delivery;
 
 public sealed record DeliveryExportResult(string PayloadDir, string DescriptorPath, IReadOnlyList<string> Images,
-    string ReplaySourceDir, string ContactSheet, string Name, int Items);
+    string ReplaySourceDir, string ContactSheet, string Name, int Items)
+{
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public RenderDevice? Device { get; init; }
+}
 public sealed record DeliveryVerifyResult(bool Pass, int Items, IReadOnlyList<string> Problems, string? Hint)
 {
     public bool PixelsDecoded => false;
@@ -66,6 +71,7 @@ public sealed class DeliveryService(AblOptions options, WorkerPool pool, Checkpo
         WorkerHandle? worker = null;
         try
         {
+            AblTelemetry.SetTier(WorkerTier.Local);
             worker = await pool.TakeAsync(ct).ConfigureAwait(false);
             // 009 FR-003: delivery defaults to cycles_gpu; refuse it on a worker without a GPU
             // backend before staging and before the GPU lease.
@@ -117,6 +123,8 @@ public sealed class DeliveryService(AblOptions options, WorkerPool pool, Checkpo
             var imagePath = Path.Combine(payload, AgdStillDescriptor.ImageName);
             await File.WriteAllBytesAsync(imagePath, png, ct);
             File.Delete(rawImage);
+            var device = rendered["device"] is JsonObject reported
+                ? new RenderDevice(reported["backend"]!.GetValue<string>(), reported["name"]?.GetValue<string>()) : null;
             var item = new DeliveryItem(AgdStillDescriptor.ImageName, png.LongLength, AgdStillDescriptor.Hash(png), artifact.BaseCheckpoint,
                 digest, new(name, overlay), new(engine, res, samples, seed, "srgb", "straight")
                 {
@@ -139,6 +147,10 @@ public sealed class DeliveryService(AblOptions options, WorkerPool pool, Checkpo
                 ["hostAssemblySha256"] = hostHash,
                 ["workerSourceSha256"] = hello["worker_source_sha256"]!.DeepClone(),
             };
+            // Device evidence belongs to the producer, outside the fixed receipt render
+            // fields and the consumer payload. The receipt pins the entire snapshot.
+            if (device != null)
+                snapshot["device"] = System.Text.Json.JsonSerializer.SerializeToNode(device, System.Text.Json.JsonSerializerOptions.Web);
             var snapshotBytes = Encoding.UTF8.GetBytes(snapshot.ToJsonString());
             if (snapshotBytes.Length > 8 * 1024 * 1024) throw new AblException("bad_request", "recipe snapshot exceeds 8 MiB");
             await File.WriteAllBytesAsync(Path.Combine(stage, "recipe-snapshot.json"), snapshotBytes, ct);
@@ -174,7 +186,7 @@ public sealed class DeliveryService(AblOptions options, WorkerPool pool, Checkpo
             logger.LogInformation("exported still {Name}", name);
             return new(Path.Combine(completed, PayloadDirName), Path.Combine(completed, PayloadDirName, AgdStillDescriptor.FileName),
                 [Path.Combine(completed, PayloadDirName, AgdStillDescriptor.ImageName)], Path.Combine(completed, ReplaySourceDirName),
-                Path.Combine(completed, ContactSheetName), name, 1);
+                Path.Combine(completed, ContactSheetName), name, 1) { Device = device };
         }
         catch (Exception ex) when (WorkerErrors.TryMap(ex, out var mapped, GpuPath.DeliveryExport, options.Platform)) { throw mapped; }
         finally

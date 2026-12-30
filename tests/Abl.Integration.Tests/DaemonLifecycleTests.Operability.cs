@@ -17,6 +17,24 @@ namespace Abl.Integration.Tests;
 /// </summary>
 public sealed partial class DaemonLifecycleTests
 {
+    [Fact]
+    public async Task PruneRejectsStudyDryRunBeforeConnecting()
+    {
+        using var listener = new System.Net.Sockets.TcpListener(System.Net.IPAddress.Loopback, _port);
+        listener.Start();
+        foreach (var flags in new[] { "--force --dry-run", "--dry-run --force", "--dry-run true --force" })
+        {
+            var result = await RunAsync(["checkpoint", "prune", .. flags.Split(' ')],
+                new() { ["ABL_HTTP_TIMEOUT_SECONDS"] = "2" });
+            Assert.False(listener.Pending());
+            Assert.Equal(2, result.Code);
+            Assert.Contains("--dry-run", result.Stderr);
+        }
+        Assert.Equal(2, (await RunAsync(["checkpoint", "prune", "--force", "--dry-run=true", "--json"],
+            new() { ["ABL_HTTP_TIMEOUT_SECONDS"] = "2" })).Code);
+        Assert.False(listener.Pending());
+    }
+
     [Fact(Timeout = 120_000)]
     public async Task StudyPlanMatchesOverAllThreeSurfacesWithoutOpeningASession()
     {
@@ -53,6 +71,7 @@ public sealed partial class DaemonLifecycleTests
         Assert.Empty(JsonNode.Parse(await sessions.Content.ReadAsStringAsync())!["items"]!.AsArray());
         var refused = await mcp.CallToolAsync("recipe_study", new Dictionary<string, object?> { ["request"] = request, ["dryRun"] = true });
         Assert.True(refused.IsError);
+        Assert.StartsWith("bad_request:", Assert.IsType<ModelContextProtocol.Protocol.TextContentBlock>(Assert.Single(refused.Content)).Text);
     }
 
     [Fact(Timeout = 120_000)]

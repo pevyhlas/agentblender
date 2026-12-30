@@ -117,6 +117,10 @@ Console.CancelKeyPress += cancelHandler;
 
 try
 {
+    if (op != "recipe_study" && args.Skip(2).Contains("--dry-run"))
+        throw new UsageException($"--dry-run is unsupported for {args[0]} {args[1]}");
+    if (op == "checkpoint_prune" && args.Skip(2).Any(arg => arg is not ("--force" or "--json")))
+        throw new UsageException("checkpoint prune accepts only --force and --json");
     if (op == "recipe_study")
     {
         var seen = new HashSet<string>();
@@ -160,11 +164,51 @@ try
         ? url
         : $"http://127.0.0.1:{AblConfig.Resolve(ConfigInputs.FromProcess()).Options.Port}";
     using var http = CliHttp.Create(baseUrl, Environment.GetEnvironmentVariable("ABL_HTTP_TIMEOUT_SECONDS"));
-    using var response = await http.PostAsync(
-        $"/api/ops/{op}",
-        new StringContent(body.ToJsonString(), Encoding.UTF8, "application/json"), cancellation.Token);
-
-    var raw = await response.Content.ReadAsStringAsync(cancellation.Token);
+    using var request = new HttpRequestMessage(HttpMethod.Post, $"/api/ops/{op}")
+    {
+        Content = new StringContent(body.ToJsonString(), Encoding.UTF8, "application/json")
+    };
+    var stream = op == "recipe_study";
+    if (stream) request.Headers.Accept.ParseAdd("application/x-ndjson");
+    // ResponseHeadersRead releases HttpClient's timer after the headers. Keep the
+    // caller's deadline active while the daemon streams completed rows.
+    using var deadline = CancellationTokenSource.CreateLinkedTokenSource(cancellation.Token);
+    if (stream) deadline.CancelAfter(http.Timeout);
+    using var response = await http.SendAsync(request,
+        stream ? HttpCompletionOption.ResponseHeadersRead : HttpCompletionOption.ResponseContentRead, deadline.Token);
+    string raw;
+    var success = response.IsSuccessStatusCode;
+    if (stream && response.Content.Headers.ContentType?.MediaType == "application/x-ndjson")
+    {
+        using var reader = new StreamReader(await response.Content.ReadAsStreamAsync(deadline.Token));
+        while (true)
+        {
+            var line = await reader.ReadLineAsync(deadline.Token);
+            if (line == null)
+            {
+                Console.Error.WriteLine("abl: study stream ended before the final result; inspect the last completed row");
+                return 1;
+            }
+            JsonObject? frame;
+            try { frame = JsonNode.Parse(line) as JsonObject; }
+            catch (JsonException) { frame = null; }
+            if (frame?["progress"] is JsonObject progress)
+            {
+                Console.Error.WriteLine(progress.ToJsonString());
+                continue;
+            }
+            if (frame?["status"] is not JsonValue status || !status.TryGetValue<int>(out var code) ||
+                frame["result"] is not JsonObject result)
+            {
+                Console.Error.WriteLine("abl: daemon returned an invalid study frame");
+                return 1;
+            }
+            success = success && code == 200;
+            raw = result.ToJsonString();
+            break;
+        }
+    }
+    else raw = await response.Content.ReadAsStringAsync(deadline.Token);
     JsonObject? payload = null;
     try
     {
@@ -194,9 +238,9 @@ try
     }
 
     if (flags.ContainsKey("json") && OperationJson.Supports(op))
-        return OperationJson.Write(payload, response.IsSuccessStatusCode, Console.Out, Console.Error);
+        return OperationJson.Write(payload, success, Console.Out, Console.Error);
 
-    if (!response.IsSuccessStatusCode)
+    if (!success)
     {
         foreach (var line in CliText.ErrorLines(payload))
         {
@@ -352,7 +396,11 @@ static JsonObject BuildBody(string op, List<string> positionals, Dictionary<stri
                 body["request"] = JsonNode.Parse(json);
                 if (flags.ContainsKey("dry-run")) body["request"]!["dryRun"] = true;
             }
-            Flag("out", "out");
+            if (flags.TryGetValue("out", out var studyOut))
+            {
+                if (string.IsNullOrWhiteSpace(studyOut[^1])) throw new UsageException("--out needs a directory");
+                body["out"] = Path.GetFullPath(studyOut[^1]);
+            }
             break;
         case "scene_inspect":
             Pos(0, "session");

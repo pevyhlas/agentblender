@@ -249,8 +249,10 @@ if [ -n "${ABL_PACKAGE_TEST_BLENDER:-}" ]; then (
     jq --slurpfile plan "$WORK/plan.json" '. + {select:"shield.cool", expected:$plan[0].revision}' "$WORK/study.json" > "$WORK/selected.json"
     installed recipe study --request "$WORK/study.json" --json > "$WORK/sheet.json"
     jq -e '.batch.renders | length == 3' "$WORK/sheet.json" > /dev/null
-    installed recipe study --request "$WORK/selected.json" --out "$WORK/chosen" --json |
-        jq -e '.selection == "shield.cool" and .verification.pass' > /dev/null
+    installed recipe study --request "$WORK/selected.json" --out chosen --json |
+        jq -e --arg dir "$WORK/cwd/chosen/" '.selection == "shield.cool" and .verification.pass and
+            .delivery.device.backend == "cpu" and (.delivery.payloadDir | startswith($dir))' > /dev/null
+    clean /usr/bin/env ABL_BLENDER="$ABL_PACKAGE_TEST_BLENDER" python3 "$SOURCE_ROOT/tests/installed_interrupt.py" "$TOOLS/abl" "$WORK/study.json"
 ); fi
 
 # --- 4. SHA256SUMS and provenance.json --------------------------------------------------
