@@ -1,90 +1,60 @@
 # Review the owner inbox
 
-**Inputs**: `specs/inbox.md`, the owner's selection of items/tags and answers, current canonical
-spec/policy, linked changes/records, and actual repository state.
-**Writes**: inbox metadata and pending answers, substantive canonical spec/policy edits with
-provenance, and remaining obligations in changes/records. A read-only preview writes nothing.
-**Result**: only unresolved owner questions remain waiting for the owner; answers are incorporated
-or explicitly awaiting agent processing, with a destination or a named incorporation blocker.
+**Inputs**: requested repositories, IDs or tags, `specs/inbox.md`, owner answers, linked spec,
+policy, changes and records.
+**Writes**: selected items and their governing destinations and obligations only. In previews
+or read-only sessions write nothing; flag any new answer as unpersisted.
+**Result**: only unresolved owner questions await the owner. Report decisions and destinations,
+remaining work and holds, scoped counts of questions and pending processing, and the next action.
 
-## What belongs here
+## Reconcile before asking
 
-`specs/inbox.md` is a short input queue, not a backlog or decision archive. Every question must
-say what the owner needs to decide, clarify, supply or report and why the agent cannot resolve
-it from existing direction and authority. Routine implementation, scheduling within approved
-scope, verification and already-decided follow-up belong in a change's Tasks/State. A request
-for an owner-only observation is a real question; merely running an agent-owned check is not.
+Use `bash .prdkit/scripts/bash/status.sh --json` for queue state and linked work;
+`bash .prdkit/scripts/bash/doctor.sh` diagnoses malformed items, stale answers, broken
+escalations and budget overruns. A failed read is not an empty queue.
 
-Use `## Waiting for you` for unresolved questions (`agent · open`). Use `## To incorporate` only
-as a temporary handoff for answers or new owner direction (`owner|agent · processing`). An
-answer in an otherwise open item also needs processing first. Processing is agent work, not a
-request to repeat an answer. Preserve an unprocessed answer if interrupted; do not leave it only
-in chat.
+Identify the checkout, branch, revision and local edits. For latest-main review, verify the
+remote snapshot and reconcile newer local answers before writing. Across projects, qualify IDs
+by repository and apply each project's policy. Never scan for other projects or assume write
+permission. Mention known processing outside the filter without expanding the review or edits.
+
+Apply [Resolve owner answers](spec.md#resolve-owner-answers) to pending direction, answers
+even on open items, and retained resolutions. Move agent-owned checks and follow-up to Tasks/State.
+Preserve acceptance, attempt limits and holds. A product answer alone never authorizes execution.
+
+Before applying a reply, re-read the item. Match the repository, unique ID, revision and
+actual question and options the owner saw. Numbers and batch approvals of recommendations
+apply only to those exact choices. Preserve stale answers and provenance; keep revision
+mismatches open for clarification. Resolve duplicate identities before accepting ID-based
+answers. Never invent missing provenance.
+
+Ask only about unresolved choices, one at a time, dependencies first then oldest.
+Show ID, revision, tags, why the owner is needed, options, recommendation and any authorized
+reversible default. Use the native question tool when available, otherwise ask in conversation
+and wait. Accept free text and qualifications. Silence, dismissal or skipping leaves the item
+open; an explicit deferral needs a reason and revisit trigger.
+
+Apply the same resolver to each reply and reconcile [Direction](spec.md#direction)
+before moving on. Verify the governing diff, provenance
+and remaining obligations before removing the item in the same edit. If incorporation cannot
+finish now, save the answer immediately with its destination, blocker and next actor.
+Acknowledge the selected meaning, qualifications, canonical path/ID and inbox disposition.
 
 ## Item contract
 
-Keep the existing heading and date/actor/state line. Add these fields (see the installed
-inbox template for a complete example):
+Use `.prdkit/templates/inbox-template.md` for headings, actor/date line, keyed options,
+**If no answer**, related links and Answer fields. Link background.
 
-- **ID**: `IN-` followed by 12 lowercase hexadecimal characters. Generate a fresh token, for
-  example with `od -An -N6 -tx1 /dev/urandom | tr -d ' \n'`; check for a collision before use.
-  Never renumber, reuse or derive an ID from the title or list position. Resolve duplicate
-  identities before accepting an ID-based answer.
-- **Revision**: a positive integer, initially 1. Increment when the question, option meaning,
-  option order, relevant context or action scope changes. Option order matters for numeric
-  answers. Moving the whole item, tags and cosmetic edits do not change its revision or ID.
-- **Kind**: `decision`, `clarification`, `feedback`, or `direction` (incoming owner direction).
-- **Tags**: comma-separated lowercase kebab-case topics, such as `product, ux`. Reuse project
-  vocabulary; add a topic when useful. Status, authority and repository identity are not tags.
-- **Related**: links to affected requirements, decisions, changes or records when known.
-- Numbered choices use stable keys: `1. **keep — Keep the current behavior (Recommended)**: ...`.
-  Keys are lowercase kebab-case, unique within the question, and never reassigned to a different
-  meaning. A number is only a shortcut for the displayed revision's option. Feedback can use
-  free text instead of artificial choices. Give a recommendation and a reversible default where
-  applicable; silence, a dismissed dialog and a skipped item are not owner answers.
-- **Answer**, **Answer date**, **Answer source**, **Answer revision**: initially blank. Preserve
-  the owner's operative words, qualifications and source; a multiline answer uses `>` quotes.
-  Record the question revision the owner answered, not a newer revision encountered on resume.
-  Free-text answers and explanations are first-class; never infer an answer from an empty field.
-
-The ID plus repository identifies the item across projects. A stable ID alone does not prove
-that an old selection still means the same thing. Compare the answered revision and actual
-question/options before incorporation; clarify stale or ambiguous selections rather than
-applying a current option by its old number. Do not invent dates, sources or revision matches
-for imported answers. Preserve known provenance and name any uncertainty.
-
-## Review loop
-
-1. **Establish the source.** Read current checkout status, branch/revision and inbox, then the
-   applicable policy and linked canonical destinations. Do not label an old checkout latest
-   main. If latest-main review was requested, verify that remote snapshot and reconcile any
-   newer local answers before editing in the appropriate workspace. Cross-project review uses
-   only the repositories requested, with their own policies, revisions and qualified IDs; no
-   home-directory scan or implicit write to every repository.
-2. **Reconcile before asking.** Inspect pending answers, owner direction and resolved entries.
-   Read destinations, not just dispositions. Apply spec.md, Resolve owner answers. Keep work that still
-   needs processing visible separately; if incorporation needs clarification, ask only that gap.
-   A topic/ID filter limits the review and edits to matching items and their linked destinations;
-   report other known pending processing without silently widening the scope.
-3. **Present the next question.** Default to one at a time, following dependency order then oldest
-   first. Show its ID/revision, tags, concise context, options and recommendation. Use the native
-   question tool if the current client supports it; otherwise ask in conversation and wait.
-   The owner may choose, qualify, explain, ask for context, skip or stop. Skip leaves it open;
-   an actual deferral is incorporated with its reason and revisit trigger. A recommendation
-   batch applies only to the exact displayed IDs, revisions and option meanings.
-4. **Process each answer before the next question.** Re-read the item to detect concurrent edits.
-   Persist the answer fields if incorporation cannot finish immediately, then follow the resolver
-   ([spec.md](spec.md)); a filled field or changed metadata is not incorporation. A readonly
-   session can collect an answer in conversation but must say it is not persisted; never claim a
-   file update or bypass the session's write limits.
-5. **Acknowledge and continue.** State the selected meaning and qualifications, canonical path/ID,
-   remaining work/holds and inbox disposition. If blocked, name the processing blocker and next
-   actor instead of claiming resolution. Finish with counts of owner questions and processing
-   items in the reviewed scope, and the next action. Do not begin implementation solely because
-   a product choice was answered; use the existing action policy and any explicit request.
-
-`status.sh --json` exposes recorded queue state and metadata; `doctor.sh` flags structural
-problems and pending processing. A known answer/question revision mismatch remains an owner
-clarification in status, with its old answer preserved; it is not ready for incorporation.
-These helpers cannot verify the meaning of a decision, its
-truth, or complete incorporation. Review the actual spec diff and linked obligations.
+- `## Waiting for you` (`agent · open`): `decision` (at least two keyed options),
+  `clarification`, `feedback` or `escalation`. Include observations only the owner can make.
+- `## To incorporate` (`owner · processing` or `agent · processing`): temporary answer handoff.
+  Incoming `direction` uses `owner · processing`. Quote operative words in **Answer**
+  (`>` for multiple lines); retain the original date, source and answered revision.
+- Generate a fresh `IN-` plus 12 lowercase hex digits (`od -An -N6 -tx1 /dev/urandom | tr -d ' \n'`).
+  Check for collisions. Never renumber, reuse or derive IDs from titles or position.
+- Start **Revision** at 1. Increment for changes to the question, option meaning or order,
+  relevant context or action scope, not moves, tags or cosmetics. Use lowercase kebab-case
+  for unique, never reassigned option keys and comma-separated topic tags.
+- For an escalation, pair `**Blocks**: 004-export T003` with `**Waiting on**: owner: T003`
+  in the change's State (comma-separate multiple open task IDs). Update State only when a
+  recorded answer clears the blocker; a disposition alone cannot unblock work.

@@ -8,6 +8,14 @@
 roles, never people. Past the budget, keep the main pains and personas here and move all of
 them to specs/product/users.md, linked. -->
 
+## Direction
+
+- **Aim**: <whose situation should improve across stages>
+- **Optimize for**: <what wins when goals conflict>
+- **Core bets**: <assumptions that would change the product if wrong>
+- **Hard boundaries**: <what the product will never do>
+- **Basis**: <link the governing journeys, decisions and constraints by heading>
+
 ## Problem
 
 \<One sentence: who struggles with what today.>

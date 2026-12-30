@@ -1,8 +1,9 @@
 # P<n> <part name>
 
 **What it is**: <what runs or ships, and where> · **Maturity**: hypothesis · **Code**: <paths>
-<!-- Subpart only: use its own ID (e.g. P2.1) in the heading and add **Parent**: P2 here.
-One level only. Keep the subpart's obligations here, not in its parent. -->
+<!-- Subparts: use the child's own ID in the heading and declare its immediate parent here,
+e.g. **Parent**: P2.1 for P2.1.3. Keep the child's obligations here.
+Delivery tooling with its own obligations: add **Kind**: tooling here. Otherwise omit Kind. -->
 
 ## Why it exists
 

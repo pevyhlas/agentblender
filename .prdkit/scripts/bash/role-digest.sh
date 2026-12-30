@@ -4,12 +4,13 @@ set -euo pipefail
 export LC_ALL=C
 SCRIPT_DIR="$(CDPATH="" cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 source "$SCRIPT_DIR/spec-lib.sh"
+source "$SCRIPT_DIR/review-policy-lib.sh"
 source "$SCRIPT_DIR/spec-focused-lib.sh"
 
 usage() {
     cat <<'USAGE'
 Usage: role-digest.sh [--extra FILE]... [--config FILE] <role>
-  Read .prdkit/memory/constitution.md (required) and .prdkit/memory/agents.md.
+  Read .prdkit/memory/constitution.md, its binding policies and .prdkit/memory/agents.md.
   Then read paths listed in .prdkit/memory/role-digest.conf (or --config FILE),
   followed by --extra paths in flag order. Missing optional files are listed.
   Config has one literal path per line; blank lines and lines starting # are ignored.
@@ -131,6 +132,10 @@ digest_input() { # path, required|optional
 found=false
 printf 'Role digest: %s\n\n' "$role" > "$scratch/digest"
 digest_input .prdkit/memory/constitution.md required
+policies="$(binding_documents "$root" '' .prdkit/memory/constitution.md)" || die 'Cannot verify binding policies.'
+while read -r path _; do
+    [ -z "$path" ] || digest_input "$path" required
+done <<< "$policies"
 digest_input .prdkit/memory/agents.md optional
 if snapshot_input "$config" "$scratch/config"; then
     verify_lf_file "$scratch/config" allow-empty ||

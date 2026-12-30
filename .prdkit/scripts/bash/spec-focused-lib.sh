@@ -31,7 +31,7 @@ spec_focused() { # snapshot index|section|role-ranges selector expected-lines ex
             span = substr(s, 1, RSTART-1)
             if (span ~ /[][<>*`\\]/ || trailing_space(span) ||
                 substr(s, RSTART+RLENGTH) !~ /^([ :.,;(]|$)/) return ""
-            if (!match(span, /^((P[0-9]+(\.[0-9]+)?\.[BI]|[JRQCDN])-[0-9]+|P[0-9]+(\.[0-9]+)?)([ \t]|$)/)) return ""
+            if (!match(span, ("^(" item_prefix_re "-[0-9]+|" part_id_re ")([ \t]|$)"))) return ""
             id = substr(span, 1, RLENGTH)
             sub(/[ \t]$/, "", id)
             return id

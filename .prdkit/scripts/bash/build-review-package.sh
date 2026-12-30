@@ -13,6 +13,7 @@
 # Invariants:
 # Keep the full object-bound base-to-head patch alongside any focused delta. Check
 # emitted patch paths against the trees, including gitlinks hidden by ignore settings.
+# Render captured obligations from the packaged context or require that context explicitly.
 # Validate the final artifact inventory before marking a round complete. Completion
 # is a package result, not a review verdict or proof that required evidence is present.
 #
@@ -30,10 +31,15 @@
 #                     config); anything else is refused. After a base merge, pass the new merge
 #                     base as BASE to leave the base out
 #   --context PATH    Snapshot a repo-relative tracked file at HEAD (repeatable)
-#   --evidence PATH   Copy a completed repo-relative evidence file (repeatable)
+#   --lens NAME       Add a bounded starting view per assigned lens (repeatable; Python 3.11+)
+#   --policy-shadow EFFECTS  With --lens, compare policy reads for comma-separated effects or unknown
+#   --evidence PATH   Copy completed repo-relative evidence to evidence/<basename> (repeatable;
+#                     collisions get a numeric suffix; facts/ is reserved)
+#   --facts           Copy the cached facts pair to evidence/facts/{summary.md,index.json}.
+#                     The caller must verify the pair and its binding before and after copying.
 #
 # Attach a facts.sh pack (set id, base and head to the values in the pack):
-#   bash .prdkit/scripts/bash/build-review-package.sh "$id" "$base" "$head" --evidence ".prdkit/cache/evidence/$id/facts/summary.md" --evidence ".prdkit/cache/evidence/$id/facts/index.json"
+#   bash .prdkit/scripts/bash/build-review-package.sh "$id" "$base" "$head" --facts
 #
 # ARGUMENTS:
 #   CHANGE_ID     Change id (e.g. 004-export-csv)
@@ -44,7 +50,8 @@
 #   commits.txt   git log BASE..HEAD --oneline
 #   diffstat.txt  git diff --stat BASE..HEAD
 #   diff.patch    git diff BASE..HEAD
-#   index.md      source bindings, inventory and dispatch preflight
+#   index.md      read order, obligations or their location, and source bindings
+#   obligations.md optional required reading when obligations are too large for the index
 #   manifest.tsv  file, bytes, Git blob object id, source
 #   delta.patch   optional --since delta (index.md says what it covers); full diff remains
 #   context/      optional immutable HEAD snapshots
@@ -62,6 +69,9 @@ set -e
 SCRIPT_DIR="$(CDPATH="" cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 source "$SCRIPT_DIR/common.sh"
 source "$SCRIPT_DIR/spec-lib.sh"
+source "$SCRIPT_DIR/manifest-host-lib.sh"
+source "$SCRIPT_DIR/review-policy-lib.sh"
+source "$SCRIPT_DIR/review-bounds-lib.sh"
 source "$SCRIPT_DIR/review-context-lib.sh"
 export GIT_NO_LAZY_FETCH=1 GIT_NO_REPLACE_OBJECTS=1
 spec_objects_local "$(git rev-parse --show-toplevel 2>/dev/null || echo .)" || {
@@ -70,7 +80,12 @@ spec_objects_local "$(git rev-parse --show-toplevel 2>/dev/null || echo .)" || {
 
 case "${1:-}" in
     --help|-h)
-        sed -n '/^# Usage:/,/^# Exit status/p' "$0" | sed 's/^# \{0,1\}//'
+        if kit_source_mode "$(get_repo_root)"; then
+            echo 'Usage: bash scripts/maintainer/dev.sh build-review-package CHANGE_ID BASE_SHA [HEAD_SHA] [options]'
+            echo 'Use the merge base with local main as BASE_SHA. Options: --since REV, --lens NAME, --policy-shadow EFFECTS, --context PATH, --evidence PATH, --facts.'
+        else
+            sed -n '/^# Usage:/,/^# Exit status/p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//'
+        fi
         exit 0
         ;;
 esac
@@ -85,13 +100,22 @@ BASE_SHA="$2"
 shift 2
 HEAD_SHA=HEAD
 if [ "$#" -gt 0 ] && [[ "$1" != --* ]]; then HEAD_SHA="$1"; shift; fi
-SINCE=""; CONTEXT=(); EVIDENCE=()
+SINCE=""; CONTEXT=(); EVIDENCE=(); LENSES=(); ATTACH_FACTS=false; POLICY_SHADOW=""
+PACKAGE_VERSION=package14
 while [ "$#" -gt 0 ]; do
     case "$1" in
-        --since|--context|--evidence)
+        --facts) ATTACH_FACTS=true; shift ;;
+        --since|--context|--evidence|--lens|--policy-shadow)
             [ "$#" -ge 2 ] && [ -n "$2" ] || { echo "ERROR: $1 needs a value" >&2; exit 1; }
             case "$1" in
                 --since) SINCE="$2" ;;
+                --policy-shadow)
+                    [ -z "$POLICY_SHADOW" ] || { echo 'Specify --policy-shadow once' >&2; exit 1; }
+                    POLICY_SHADOW="$2" ;;
+                --lens)
+                    [[ "$2" =~ ^[a-z0-9][a-z0-9_.-]*$ && ${#2} -le 64 ]] ||
+                        { echo 'ERROR: invalid lens name' >&2; exit 1; }
+                    LENSES+=("$2") ;;
                 --context) CONTEXT+=("$2") ;;
                 --evidence) EVIDENCE+=("$2") ;;
             esac
@@ -99,6 +123,9 @@ while [ "$#" -gt 0 ]; do
         *) echo "ERROR: unknown argument: $1" >&2; exit 1 ;;
     esac
 done
+if [ -n "$POLICY_SHADOW" ] && [ "${#LENSES[@]}" -eq 0 ]; then
+    echo 'Use --policy-shadow with --lens for each assignment' >&2; exit 1
+fi
 
 # CHANGE_ID becomes a path component under the cache — reject anything that is
 # not a plain change id (a slash or '..' would write outside the evidence cache).
@@ -110,6 +137,11 @@ fi
 if ! REPO_ROOT="$(git rev-parse --show-toplevel 2>/dev/null)"; then
     echo "ERROR: run inside the change's Git checkout" >&2
     exit 1
+fi
+host="$(install_manifest_writer_host "$REPO_ROOT/.prdkit/.manifest")" || exit 2
+if [ "$host" = none ]; then
+    spec_objects_local "$REPO_ROOT" || { echo 'ERROR: local Git cannot read missing objects offline' >&2; exit 1; }
+    export GIT_ALLOW_PROTOCOL=""
 fi
 for rev in "$BASE_SHA" "$HEAD_SHA"; do
     if ! git -C "$REPO_ROOT" rev-parse --verify --quiet "${rev}^{commit}" >/dev/null 2>&1; then
@@ -134,10 +166,52 @@ fi
 # BASE decides what the focused delta leaves out, so with --since it must be where the change
 # leaves the integration branch. Any other commit on the branch would drop the commits between
 # SINCE and BASE from both patches while the package still looked complete.
-trusted_tips="$(spec_trusted_refs "$REPO_ROOT" --tips)"
+if [ "$host" = none ]; then
+    trusted_tips="$(spec_local_integration "$REPO_ROOT")" ||
+        { [ "$?" -eq 2 ] || { echo 'ERROR: cannot read the local integration branch' >&2; exit 1; }; }
+    base_label='the local integration branch'
+else
+    trusted_tips="$(spec_trusted_refs "$REPO_ROOT" --tips)"
+    base_label='a trusted integration branch'
+fi
 trusted_refs="$(printf '%s\n' "$trusted_tips" | cut -f1)"
 base_is_merge_base=false; merge_bases=""; BASE_REF=""; BASE_AT=""
 POLICY_AT="$(printf '%s\n' "$trusted_tips" | sed -n 1p | cut -f2)"
+# A candidate manifest can veto a comparison, never select a different policy
+# by switching between divergent local and hosted defaults. Read local objects only.
+shadow_host_agrees() (
+    local other ref rev blob manifest
+    export GIT_ALLOW_PROTOCOL=""
+    [ -n "$POLICY_AT" ] || return 1
+    if [ "$host" = none ]; then
+        if ref="$(git -C "$REPO_ROOT" symbolic-ref --quiet refs/remotes/origin/HEAD)"; then
+            [[ "$ref" == refs/remotes/origin/* ]] || return 1
+            other="$(git -C "$REPO_ROOT" rev-parse --verify "$ref^{commit}")" || return 1
+        elif [ "$?" -ne 1 ]; then return 1; fi
+    else
+        other="$(spec_local_integration "$REPO_ROOT")" || { [ "$?" -eq 2 ] || return 1; }
+        other="${other#*$'\t'}"
+    fi
+    manifest="$(mktemp)" || return 1
+    trap 'rm -f "$manifest"' EXIT
+    for rev in "$POLICY_AT" "$BASE_SHA" "$HEAD_SHA" "${other:-}"; do
+        [ -n "$rev" ] || continue
+        blob="$(_spec_regular_blob_at "$REPO_ROOT" "$rev" .prdkit/.manifest)" || return 1
+        if [ -z "$blob" ]; then
+            [ "$host" = github ] || return 1 # legacy installation
+        else
+            _spec_history_git "$REPO_ROOT" cat-file blob "$blob" > "$manifest" &&
+                verify_lf_file "$manifest" && [ "$(install_manifest_writer_host "$manifest")" = "$host" ] || return 1
+        fi
+    done
+)
+if kit_source_mode "$REPO_ROOT"; then
+    [ -n "$POLICY_AT" ] || { echo 'ERROR: source review needs local main or master' >&2; exit 1; }
+    dev_policy_blob "$POLICY_AT" >/dev/null || exit 1
+elif [ -n "$POLICY_SHADOW" ] && ! shadow_host_agrees; then
+    echo 'ERROR: unresolved policy host; reconcile committed defaults, BASE, HEAD and checkout before shadow review' >&2
+    exit 1
+fi
 while IFS=$'\t' read -r trusted tip; do
     [ -n "$trusted" ] || continue
     git -C "$REPO_ROOT" merge-base --is-ancestor "$BASE_SHA" "$tip" || continue
@@ -155,26 +229,19 @@ while IFS=$'\t' read -r trusted tip; do
 done <<<"$trusted_tips"
 if [ -n "$SINCE" ]; then
     if [ -z "$trusted_refs" ]; then
+        if [ "$host" = none ]; then
+            echo 'ERROR: --since needs a committed local main or master to check BASE against; otherwise build the full package' >&2
+            exit 1
+        fi
         echo "ERROR: --since needs a trusted integration branch to check BASE against: set origin/HEAD (git remote set-head origin --auto) and fetch it, or build the full package without --since" >&2
         exit 1
     fi
     if ! $base_is_merge_base; then
-        echo "ERROR: with --since, BASE must be the change's current merge base with a trusted integration branch ($(printf '%s' "$trusted_refs" | sed 's#^refs/remotes/##' | tr '\n' ' ' | sed 's/ $//')), and is not: $BASE_SHA${merge_bases:+; merge base(s) found:$merge_bases}. Pass the current merge base as BASE, or build the full package without --since" >&2
+        echo "ERROR: with --since, BASE must be the change's current merge base with $base_label ($(printf '%s' "$trusted_refs" | sed 's#^refs/remotes/##' | tr '\n' ' ' | sed 's/ $//')), and is not: $BASE_SHA${merge_bases:+; merge base(s) found:$merge_bases}. Pass the current merge base as BASE, or build the full package without --since" >&2
         exit 1
     fi
 fi
 
-safe_path() { # relative path, with no traversal, control characters or symlink components
-    local p="$1" part current="$REPO_ROOT" rest="$1"
-    case "$p" in ''|/*|*/|*//*|*[[:cntrl:]]*) return 1 ;; esac
-    while [ -n "$rest" ]; do
-        part="${rest%%/*}"
-        case "$part" in .|..) return 1 ;; esac
-        current="$current/$part"; [ ! -L "$current" ] || return 1
-        if [ "$rest" = "$part" ]; then break; fi
-        rest="${rest#*/}"
-    done
-}
 # Repeated explicit requests are one immutable snapshot, not conflicting inventory entries.
 unique_snapshot_paths() {
     local candidate previous found
@@ -188,6 +255,18 @@ unique_snapshot_paths() {
     done
 }
 unique_snapshot_paths ${CONTEXT[@]+"${CONTEXT[@]}"}; CONTEXT=(${SNAPSHOT_PATHS[@]+"${SNAPSHOT_PATHS[@]}"})
+FACTS_CACHE=".prdkit/cache/evidence/$CHANGE_ID/facts"
+for p in ${EVIDENCE[@]+"${EVIDENCE[@]}"}; do
+    # Reserve ASCII case variants too, for case-insensitive checkouts.
+    for component in "${p%%/*}" "${p##*/}"; do
+        case "$component" in
+            [Ff][Aa][Cc][Tt][Ss]) echo "ERROR: evidence/facts/ is reserved for --facts: conflicting --evidence $p" >&2; exit 1 ;;
+        esac
+    done
+done
+if $ATTACH_FACTS; then
+    EVIDENCE+=("$FACTS_CACHE/summary.md" "$FACTS_CACHE/index.json")
+fi
 unique_snapshot_paths ${EVIDENCE[@]+"${EVIDENCE[@]}"}; EVIDENCE=(${SNAPSHOT_PATHS[@]+"${SNAPSHOT_PATHS[@]}"})
 for p in ${CONTEXT[@]+"${CONTEXT[@]}"}; do
     safe_path "$p" || { echo "ERROR: unsafe context path: $p" >&2; exit 1; }
@@ -246,8 +325,28 @@ if ! acquire_review_lock; then
 fi
 # Only a clean, ordinary full package can be reused automatically. Caller snapshots,
 # focused deltas and evidence can differ even on the same head.
+CTX_TMP="$PACKAGE_SCRATCH/context"; mkdir -p "$CTX_TMP"
+head_capture=true
+review_bounds_list "$HEAD_SHA" "$CTX_TMP/spec-paths-head" review_bounds_note \
+    2> "$CTX_TMP/head-inventory.stderr" || head_capture=false
+# shellcheck disable=SC2034,SC2154 # Set by review_bounds_list, consumed by review_context_build.
+head_specs="$bounds_spec_presence"
+base_list_ok=true
+review_bounds_list "$BASE_SHA" "$CTX_TMP/spec-paths-base" review_bounds_note \
+    2> "$CTX_TMP/base-inventory.stderr" || base_list_ok=false
+# shellcheck disable=SC2034,SC2154 # Set by review_bounds_list, consumed by review_context_build.
+base_specs="$bounds_spec_presence"
+{
+    review_bounds_stage "$HEAD_SHA" "$CTX_TMP/material" "$CTX_TMP/spec-paths-head" review_bounds_note || head_capture=false
+    review_bounds_inputs "$HEAD_SHA" "$CTX_TMP/material" "$CTX_TMP/head-inputs" "$CTX_TMP/spec-paths-head" review_bounds_note || head_capture=false
+} 2>> "$CTX_TMP/head-inventory.stderr"
+{
+    review_bounds_stage "$BASE_SHA" "$CTX_TMP/base" "$CTX_TMP/spec-paths-base" review_bounds_note || base_list_ok=false
+    review_bounds_inputs "$BASE_SHA" "$CTX_TMP/base" "$CTX_TMP/base-inputs" "$CTX_TMP/spec-paths-base" review_bounds_note || base_list_ok=false
+} 2>> "$CTX_TMP/base-inventory.stderr"
 reuse_context=full
-if [ -n "$SINCE" ] || [ "${#CONTEXT[@]}" -ne 0 ] || [ "${#EVIDENCE[@]}" -ne 0 ] ||
+if [ -n "$SINCE" ] || [ "${#LENSES[@]}" -ne 0 ] || [ "${#CONTEXT[@]}" -ne 0 ] || [ "${#EVIDENCE[@]}" -ne 0 ] ||
+    ! $head_capture || ! $base_list_ok ||
     ! git -C "$REPO_ROOT" diff --quiet --ignore-submodules=none "$HEAD_SHA" --; then
     reuse_context=custom
 fi
@@ -268,7 +367,7 @@ verify_inventory() { # directory patch-start head
         done
     } < "$dir/manifest.tsv"
     awk -F '\t' 'NR>1 { if (NF!=4 || seen[$1]++) bad=1 }
-        END { split("commits.txt diffstat.txt diff.patch index.md context-gaps.txt context-manifest.tsv bounds-inputs.tsv", core, " ")
+        END { split("commits.txt diffstat.txt diff.patch index.md context-gaps.txt context-manifest.tsv bounds-inputs.tsv bounds-status.txt", core, " ")
               for (i in core) if (!seen[core[i]]) bad=1; exit bad }' "$dir/manifest.tsv"
 }
 ROUND=1; COMPLETED=0; COMPLETED_HEAD=""; COMPLETED_BASE=""; COMPLETED_TIP=""; COMPLETED_POLICY=""; COMPLETED_CONTEXT=""
@@ -290,7 +389,7 @@ for d in "$REVIEW_DIR"/round-*/; do
         if review_file_without_nul "$d/completed.tsv" &&
             awk -F '\t' 'NR!=1 || NF!=10 { bad=1 } END { exit (bad || NR!=1) }' "$d/completed.tsv" &&
             IFS=$'\t' read -r version bound_id bound_head bound_base bound_tip bound_policy bound_comparison bound_context bound_start bound_inventory < "$d/completed.tsv" &&
-            [ "$version" = package5 ] && [ "$bound_id" = "$CHANGE_ID" ] && [ "$bound_comparison" = known ] &&
+            [ "$version" = "$PACKAGE_VERSION" ] && [ "$bound_id" = "$CHANGE_ID" ] && [ "$bound_comparison" = known ] &&
             [[ "$bound_start" =~ ^[0-9a-f]{40}$ && "$bound_inventory" =~ ^[0-9a-f]{40}$ ]] &&
             [[ "$bound_head" =~ ^[0-9a-f]{40}$ && "$bound_tip" =~ ^[0-9a-f]{40}$ && "$bound_policy" =~ ^[0-9a-f]{40}$ ]] &&
             [[ "$bound_base" == refs/remotes/* && ( "$bound_context" = full || "$bound_context" = custom ) ]]; then
@@ -410,50 +509,138 @@ if [ -n "$SINCE" ]; then
     fi
     inventory delta.patch "$source_label"
 fi
-for p in ${CONTEXT[@]+"${CONTEXT[@]}"}; do
-    mkdir -p "$(dirname "$PACKAGE_DIR/context/$p")"
-    git -C "$REPO_ROOT" show "$HEAD_SHA:$p" > "$PACKAGE_DIR/context/$p"
-    inventory "context/$p" "$HEAD_SHA:$p"
-done
+# Ordinary attachments share one directory. Fold ASCII case to also avoid overwrites on
+# case-insensitive checkouts; never rely on cp overwriting a second producer's evidence.
+evidence_keys=()
+if [ "${#EVIDENCE[@]}" -ne 0 ]; then
+    mkdir -p "$PACKAGE_DIR/evidence"
+    evidence_name_max="$(getconf NAME_MAX "$PACKAGE_DIR/evidence")"
+    [[ "$evidence_name_max" =~ ^[1-9][0-9]*$ ]] || { echo "ERROR: cannot determine evidence filename limit" >&2; exit 1; }
+fi
+evidence_destination() { # basename -> dest
+    local name="$1" stem="$1" ext="" n=1 candidate="$1" key previous taken LC_ALL=C
+    local short='' # use an ASCII blob ID instead of splitting a long multibyte basename
+    if [[ "$name" = *.* && -n "${name%.*}" ]]; then
+        stem="${name%.*}"; ext=".${name##*.}"
+    fi
+    while :; do
+        if [ "${#candidate}" -gt "$evidence_name_max" ]; then
+            if [ -z "$short" ]; then short="$(printf '%s' "$name" | git -C "$REPO_ROOT" hash-object --stdin)"; fi
+            candidate="attachment-${short:0:8}-$n"
+            [ "${#candidate}" -le "$evidence_name_max" ] || candidate="${short:0:4}-$n"
+            [ "${#candidate}" -le "$evidence_name_max" ] || { echo "ERROR: evidence filename limit too small" >&2; return 1; }
+        fi
+        key="$(printf '%s' "$candidate" | LC_ALL=C tr '[:upper:]' '[:lower:]')"
+        taken=false
+        for previous in ${evidence_keys[@]+"${evidence_keys[@]}"}; do
+            if [ "$previous" = "$key" ]; then taken=true; break; fi
+        done
+        if ! $taken && [ ! -e "$PACKAGE_DIR/evidence/$candidate" ] && [ ! -L "$PACKAGE_DIR/evidence/$candidate" ]; then
+            evidence_keys+=("$key")
+            dest="evidence/$candidate"
+            return
+        fi
+        n=$((n + 1))
+        candidate="$stem-$n$ext"
+    done
+}
 for p in ${EVIDENCE[@]+"${EVIDENCE[@]}"}; do
+    case "$p" in
+        "$FACTS_CACHE/summary.md"|"$FACTS_CACHE/index.json")
+            if $ATTACH_FACTS; then dest="evidence/facts/${p##*/}"
+            else evidence_destination "${p##*/}"; fi ;;
+        *) evidence_destination "${p##*/}" ;;
+    esac
     before="$(git -C "$REPO_ROOT" hash-object --no-filters "$REPO_ROOT/$p")"
-    mkdir -p "$(dirname "$PACKAGE_DIR/evidence/$p")"
-    cp "$REPO_ROOT/$p" "$PACKAGE_DIR/evidence/$p"
-    copied="$(git -C "$REPO_ROOT" hash-object --no-filters "$PACKAGE_DIR/evidence/$p")"
+    mkdir -p "$(dirname "$PACKAGE_DIR/$dest")"
+    cp "$REPO_ROOT/$p" "$PACKAGE_DIR/$dest"
+    copied="$(git -C "$REPO_ROOT" hash-object --no-filters "$PACKAGE_DIR/$dest")"
     after="$(git -C "$REPO_ROOT" hash-object --no-filters "$REPO_ROOT/$p")"
     if [ "$before" != "$copied" ] || [ "$before" != "$after" ]; then
         echo "ERROR: evidence changed while copying: $p; incomplete round retained" >&2; exit 1
     fi
-    inventory "evidence/$p" "caller-supplied:$p (verify producer revision/result)"
+    inventory "$dest" "caller-supplied:$p (verify producer revision/result)"
 done
 review_context_build
 inventory context-gaps.txt "unresolved required context and verification"
 inventory context-manifest.tsv "immutable object/blob/span provenance; gaps are explicit"
+review_context_prepare_obligations
+if [ "${#LENSES[@]}" -gt 0 ]; then
+    source "$SCRIPT_DIR/review-focus.sh"
+    review_focus_build "${LENSES[@]}"
+    for p in "$PACKAGE_DIR"/focus/*; do inventory "focus/${p##*/}" "review navigation $BASE_SHA..$HEAD_SHA"; done
+fi
+change_size="$(tail -n 1 "$PACKAGE_DIR/diffstat.txt" | sed 's/^ //')"
 
-cat > "$PACKAGE_DIR/index.md" <<EOF
-# Review package: $CHANGE_ID
+{
+    printf '# Review package: %s\n\n' "$CHANGE_ID"
+    if [ "${#LENSES[@]}" -gt 0 ]; then
+        printf 'Assigned a focused view? Start at [focus/core.md](focus/core.md). Standard route below.\n\n'
+    fi
+    if [ -n "$POLICY_SHADOW" ]; then
+        printf 'Shadow comparison: [focus/policy.json](focus/policy.json). Read all policies regardless of the preview.\n\n'
+    fi
+    cat <<'EOF'
+## Open first (in order)
 
-- Full range: $BASE_SHA..$HEAD_SHA
-- Focused delta (delta.patch): $DELTA
-- Review commit: $HEAD_SHA (only an approval on this exact PR head counts).
-- Inventory: manifest.tsv (bytes and Git blob object IDs of exact packaged content).
-- Context: context-manifest.tsv (immutable source revisions, blobs and complete spans; gaps named).
-- Tracked context is read from the named HEAD, never the working copy.
-- Evidence is a stable copy, not proof of completion or applicability to HEAD.
-
-## Before dispatch
-
-Start at the index, context manifest and full diff, not the whole programme parent.
-Read the inventory. Supply the change/acceptance record, applicable canon and review policy,
-bounds output with its input revision, prior findings for re-review, and completed verification
-results (command, revision, environment, exit/result and limitations). Explicitly identify missing
-required proof. This structural package does not certify semantic completeness or review readiness.
-
-Confirm the reviewer's allowed read paths, shell/network access and report channel. Copy or attach
-this package inside that access boundary; local sibling paths are not portable evidence. A read-only
-reviewer consumes captured bounds/results and returns its report as text when it cannot write.
-Full diff remains available; use the focused delta and affected obligations for a re-review.
+1. [diff.patch](diff.patch) — the full change, not just a summary.
 EOF
+    if $ATTACH_FACTS; then
+        cat <<'EOF'
+2. [evidence/facts/summary.md](evidence/facts/summary.md) — authoritative for the facts it lists
+   only after the coordinator verifies the copied pair for this change and range. Do not
+   re-derive those answers.
+EOF
+        obligation_read=3
+    else
+        obligation_read=2
+    fi
+    # shellcheck disable=SC2016 # Literal Markdown backticks.
+    printf '%s. `index.md`, [Review obligations](#review-obligations) below — check every applicable obligation.\n' "$obligation_read"
+    if [ -f "$PACKAGE_DIR/obligations.md" ]; then
+        printf '%s. [obligations.md](obligations.md) — required.\n' "$((obligation_read + 1))"
+    fi
+    cat <<'EOF'
+
+For a small change, no other file is a default read unless the obligations below require it.
+
+## Review obligations
+
+Check binding BASE text and trusted policy, including full bound bodies and acceptance. Reconcile
+proposed or removed text; HEAD does not replace BASE. Do not assume an unresolved gap passes.
+
+EOF
+    review_context_obligations
+    printf '## Evidence status\n\n'
+    if $ATTACH_FACTS; then
+        printf '%s\n' '- Exact-head CI: see the facts summary above after the coordinator verifies the copied pair.'
+    else
+        printf '%s\n' '- Exact-head CI: not collected by this package.'
+    fi
+    if [ "${#EVIDENCE[@]}" -ne 0 ]; then
+        printf '%s\n' '- [Attached evidence inventory](manifest.tsv): stable copies, not proof of completion or applicability.'
+    fi
+    cat <<'EOF'
+
+## Open only if a finding needs it
+
+Use remaining files only to investigate a finding or resolve an obligation:
+[inventory](manifest.tsv), [context bindings](context-manifest.tsv), [gaps](context-gaps.txt),
+[commits](commits.txt), [diffstat](diffstat.txt), and any focused delta or facts detail.
+
+## Package bindings
+
+EOF
+    review_binding='only an approval on this exact PR head counts'
+    if [ "$host" = none ]; then review_binding='record local review and acceptance evidence against this exact commit'; fi
+    cat <<EOF
+- Full range: $BASE_SHA..$HEAD_SHA
+- Change size: ${change_size:-no diffstat entries} (see [diffstat.txt](diffstat.txt))
+- Focused delta (delta.patch): $DELTA
+- Review commit: $HEAD_SHA ($review_binding).
+- This package captures committed context; it does not certify review readiness.
+EOF
+} > "$PACKAGE_DIR/index.md"
 inventory index.md "package navigation and limitations"
 # Validate final artifacts, not just hashes recorded before later assembly steps.
 verify_inventory "$PACKAGE_DIR" "$BASE_SHA" "$HEAD_SHA"
@@ -461,7 +648,7 @@ verify_inventory "$PACKAGE_DIR" "$BASE_SHA" "$HEAD_SHA"
 # approval: reuse requires identical head, range, context, policy and intact inventory.
 comparison=unknown; [ -z "$BASE_REF" ] || comparison=known
 manifest_oid="$(git -C "$REPO_ROOT" hash-object --no-filters "$PACKAGE_DIR/manifest.tsv")"
-printf 'package5\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\n' "$CHANGE_ID" "$HEAD_SHA" "$BASE_REF" "$BASE_AT" "$POLICY_AT" "$comparison" "$reuse_context" "$BASE_SHA" "$manifest_oid" > "$PACKAGE_DIR/completed.pending"
+printf '%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\n' "$PACKAGE_VERSION" "$CHANGE_ID" "$HEAD_SHA" "$BASE_REF" "$BASE_AT" "$POLICY_AT" "$comparison" "$reuse_context" "$BASE_SHA" "$manifest_oid" > "$PACKAGE_DIR/completed.pending"
 mv "$PACKAGE_DIR/completed.pending" "$PACKAGE_DIR/completed.tsv"
 
 printf '{"ROUND":%d,"BASE_SHA":"%s","HEAD_SHA":"%s","PACKAGE_DIR":"%s","REPORT_PATH":"%s","INDEX_PATH":"%s","SINCE_SHA":"%s"}\n' "$ROUND" "$BASE_SHA" "$HEAD_SHA" "$(json_escape "$PACKAGE_DIR")" "$(json_escape "$PACKAGE_DIR/report.md")" "$(json_escape "$PACKAGE_DIR/index.md")" "$SINCE"

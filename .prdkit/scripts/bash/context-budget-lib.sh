@@ -11,6 +11,44 @@ CONTEXT_DEFAULT_BUDGET_BYTES=16384
 # Root-level agent context files harnesses load on every turn.
 CONTEXT_AGENT_FILES="CLAUDE.md AGENTS.md GEMINI.md QWEN.md CODEBUDDY.md QODER.md SHAI.md"
 
+# A snapshot lists only positive per-file excess, ordered by repository path.
+# A header distinguishes a verified zero from empty or missing output.
+reading_budget_snapshot() {
+    printf 'prdkit-reading-excess-v1\n' || return 1
+    [ "$#" -gt 0 ] || return 0
+    printf '%s\n' "$@" | LC_ALL=C sort -t $'\t' -k2,2
+}
+
+# Read the baseline as data, never as a list of files to open. Compare by
+# path; a deletion cannot buy an increase in another file.
+reading_budget_deltas() ( # baseline file; snapshot on stdin
+    local file="$1"
+    case "$file" in /*) ;; *) file="$PWD/$file" ;; esac
+    [ -f "$file" ] && [ ! -L "$file" ] || return 1
+    # shellcheck disable=SC2016 # awk fields
+    { verify_lines cat "$file" && cat; } | LC_ALL=C awk -F '\t' '
+        $0 == "prdkit-reading-excess-v1" {
+            if ((++block == 1 && NR != 1) || block > 2) exit 1
+            next
+        }
+        NF != 2 || $1 !~ /^[1-9][0-9]*$/ || length($1) > 9 ||
+        $2 !~ /^(specs|\.prdkit)\/.+\.md$/ || $2 ~ /[[:cntrl:]]|\/(\.\.?)?\// ||
+        seen[block,$2]++ { exit 1 }
+        {
+            if (!known[$2]++) path[++n]=$2
+            value[block,$2]=$1
+        }
+        END {
+            if (block != 2) exit 1
+            for (i=1; i<=n; i++) {
+                p=path[i]; old=value[1,p]+0; now=value[2,p]+0
+                if (old != now)
+                    printf "%+d\t%s: %+d reading line%s over budget (%d -> %d)\n", now-old, p,
+                        now-old, (now-old == 1 || old-now == 1 ? "" : "s"), old, now
+            }
+        }'
+)
+
 # Section-scoped lookup: only the ## Configuration section is configuration, so
 # documented examples elsewhere in the file never shadow the real values.
 prdkit_config_value() { # root key

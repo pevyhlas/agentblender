@@ -3,6 +3,7 @@
 set -euo pipefail
 SCRIPT_DIR="$(CDPATH="" cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 source "$SCRIPT_DIR/common.sh"
+source "$SCRIPT_DIR/manifest-host-lib.sh"
 json=false; local_only=false; remote=origin; path=""
 while [ "$#" -gt 0 ]; do
     case "$1" in
@@ -19,6 +20,13 @@ path="${path:-.}"
 [ -d "$path" ] || { echo 'Expected a directory inside the checkout to inspect' >&2; exit 2; }
 [[ "$remote" =~ ^[a-zA-Z0-9][a-zA-Z0-9._-]*$ ]] || { echo 'Expected a configured remote name' >&2; exit 2; }
 root="$(git -C "$path" rev-parse --show-toplevel)" || { echo "Not inside a Git checkout: $path" >&2; exit 2; }
+host="$(install_manifest_host "$root/.prdkit/.manifest")" || exit 2
+if [ "$host" = none ]; then
+    source "$SCRIPT_DIR/spec-lib.sh"
+    spec_objects_local "$root" || { echo 'Local Git cannot read missing objects offline' >&2; exit 2; }
+    export GIT_NO_REPLACE_OBJECTS=1 GIT_NO_LAZY_FETCH=1 GIT_ALLOW_PROTOCOL=""
+    local_only=true
+fi
 branch="$(git -C "$root" symbolic-ref --quiet --short HEAD)" ||
     { [ "$?" -eq 1 ] || exit 1; }
 head="$(verify_lines git -C "$root" rev-parse --verify HEAD)"

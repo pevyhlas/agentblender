@@ -3,7 +3,18 @@
 Single-file form for a small product. Split into the Layout's files (`.prdkit/workflows/spec.md`)
 when it passes its reading budget: move everything in one change and delete this file.
 
+<One sentence: what it is, for whom, and what changes for them.>
+
+<!-- If using Lifecycle, summarize it here: **Stage**: <now> · next: <stage>. -->
 **Last owner review**: <date>
+
+## Direction
+
+- **Now**: <whose outcome comes first>
+- **Why**: <what goes wrong today>
+- **Next proof**: <observable success or failure>
+- **Later**: <what waits and when to reconsider>
+- **Basis**: <link the journey, decision and acceptance example by heading>
 
 ## Problem and users
 

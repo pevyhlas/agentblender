@@ -13,5 +13,15 @@ pr_facts_python() {
 }
 
 pr_facts_exec() {
+    local dir root host
+    dir="$(CDPATH='' cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)" || exit 2
+    source "$dir/common.sh"
+    source "$dir/manifest-host-lib.sh"
+    root="$(git -C "$dir" rev-parse --show-toplevel 2>/dev/null || true)"
+    host="$(install_manifest_host "${root:-$dir}/.prdkit/.manifest")" || exit 2
+    if [ "$host" = none ]; then
+        printf '%s.sh: unavailable when Product-Kit host is none\n' "$1" >&2
+        exit 2
+    fi
     pr_facts_python "$1" pr-facts.py "$@"
 }

@@ -1,274 +1,22 @@
 # Writing and editing the spec
 
-**Inputs**: the change's intent, current spec files, code and tests, observed facts.
-**Writes**: the files in Layout, or `specs/SPEC.md`: one core form at a time (a split moves
-the combined spec in one change and deletes `SPEC.md`). The optional UI summary can stand
-beside either form.
-**Result**: a spec an owner reads quickly, that states current truth and narrows what matters.
+**Result**: the owner sees what must be true, why and what remains open.
+**Inputs**: intent, current spec, code, tests and observations.
+**Writes**: affected [spec files](#layout) or `specs/SPEC.md`; for [owner answers](#resolve-owner-answers),
+the governing entries and inbox together.
 
-## Layout
+What wrong implementation would this edit prevent? Apply the [line test](#what-earns-a-line)
+at the right [level](#levels). Update [one home](#organizing), preserve [IDs and limits](#elements)
+and trace the [journey](#journeys-come-first) across [parts](#parts-are-the-boxes-of-the-system-diagram).
+Quote the owner for L0; wait for their decision on [one-way doors](#one-way-doors).
 
-| File | Level | Holds | Budget | Past its budget |
-|------|-------|-------|--------|-----------------|
-| `specs/product.md` | L0 summary | the executive page, read at a glance: one sentence, the stage, the problem and its pains, a diagram, who it is for, the core loop and supporting journeys, the most important items, the bet, a link to the inbox | 80 | detail moves down to `specs/product/` (all pains and personas to `users.md`); a line and a link stay |
-| `specs/product/users.md` | L0 | every pain and persona, once `product.md` shows only the main ones | 150 | `users/<area>.md`, 150 each |
-| `specs/product/journeys/j-NN-<slug>.md` | L0 | one journey: who, intent, situation, scenario, variations, success | 150 each | it is two journeys: one intent each, the first keeps its ID, each links the other |
-| `specs/product/requirements.md` | L0 | R- items by area | 300 | `requirements/<area>.md`, 300 each |
-| `specs/product/qualities.md` | L0 | Q- items | 300 | `qualities/<area>.md`, 300 each |
-| `specs/product/constraints.md` | L0 | C- items | 300 | `constraints/<area>.md`, 300 each |
-| `specs/product/non-goals.md` | L0 | N- items | 150 | `non-goals/<area>.md`, 150 each |
-| `specs/product/lifecycle.md` | L0 | the current and next stage; per stage its goal, audience, environment, promise and exit criteria (`lifecycle-template.md`) | 150 | `lifecycle/<stage>.md`, 150 each; Now and Next stay |
-| `specs/architecture.md` | L1 summary | the overview, read at a glance: one sentence, the system diagram, parts and why each exists, the core loop's path, key decisions, key areas in a line each, risks, left open | 100 | detail moves to a topic or a part; a line and a link stay |
-| `specs/design.md` | L1 summary (optional UI) | Direction, Composition, Copy and Decisions (`design-template.md`); cite the J-/Q- IDs it serves | 100 | tighten the summary and link longer decisions; implementation values live in code |
-| `specs/architecture/<topic>.md` | L1 | one topic in detail: `security`, `observability`, `data`, `interfaces`, `why-it-works`, `environments`, `operations` (`architecture-topics-template.md`) | 300 each | `architecture/<topic>/<area>.md`, 300 each |
-| `specs/architecture/decisions.md` | L1 | D- decisions, a `## D-NN <title>` section each (`decision-template.md`) | 300 | `architecture/decisions/<area>.md`, 300 each; one long decision gets `specs/decisions/D-NN.md` |
-| `specs/architecture/retired.md` | L1 | the `## Retired` list: parts that went and IDs that moved, a line each; linked from `architecture.md` | 300 | `architecture/retired/<area>.md`, each under `## Retired` |
-| `specs/parts/p<n>-<slug>.md` | L2 summary | one part: why it exists, components with their behaviors and invariants, interfaces, failure, budgets | 200 each | a component moves to `parts/p<n>-<slug>/<component>.md` |
-| `specs/parts/p<n>-<slug>/<component>.md` | L2 | one component, once its part outgrows its budget | 200 each | it is two components |
-| `specs/SPEC.md` | L0–L2 | the combined spec in one file, for a small project | 300 | the layout above, in one change |
+Use `.prdkit/scripts/bash/` helpers: `read-spec.sh` for context, `bounds.sh <change>` for
+scope, `doctor.sh` for structure and `status.sh` for recorded state. Judge whether the
+promises agree and the evidence supports them.
 
-Each level opens with a one-page summary that links its detail: `product.md`, `architecture.md`,
-optional `design.md` for projects with a UI, and each part file. A topic with little to say stays
-a short section of its summary until the summary passes its budget; then it moves to its own
-file. Each file starts from its template in
-`.prdkit/templates/`: the one its row names, or `product-template.md`, `journey-template.md`,
-`requirements-template.md`, `qualities-template.md`, `constraints-template.md`,
-`non-goals-template.md`, `architecture-template.md`, `part-template.md` and, for `SPEC.md`,
-`spec-template.md`; `users.md` and `retired.md` follow the comments in the product and
-architecture templates.
-
-**Splitting**: a budget holds only because every file has somewhere to grow. Past one, a file
-splits as the table says, never by dropping items; a piece past its own budget becomes two
-pieces beside it (two areas, `lifecycle/<stage>-<part>.md`, `decisions/D-NN-<part>.md`). A
-piece opens with its parent's title (`# P<n> <part> — <component>`; a decision piece
-`# <title> — <part> (D-NN)`, so it does not define the ID twice), the parent keeps one line
-and a link per piece, and IDs never change. Doctor checks that every link resolves, that every
-spec file in the split layout is reached from a summary (`product.md`, `architecture.md` or
-optional `design.md`) through links (a folder link reaches the files directly in it; a retired
-file is exempt), and that `observed.md` links its pieces.
-The spec is current canon only; never cite `.prdkit/history/`. Read its archive only on
-demand for past directions, lessons or outcomes ([compact.md](compact.md)). Links in the archive
-must resolve too; a Git locator (`git show <sha>:<path>`) is code, not a link.
-
-## Generated tracking navigation
-
-Keep a short record ID near its source item, on a separate `Tracking:` line (below a heading,
-so its anchor does not change). Use same-file reference links. The optional v1 convention is:
-
-```markdown
-Tracking: [REC-123][nav-rec-123]
-
-<!-- prdkit:navigation:v1 begin -->
-[nav-rec-123]: https://tracker.example.test/items/REC-123
-<!-- prdkit:navigation:v1 end -->
-```
-
-The definitions are active Markdown, not commented out. This is navigation, never evidence,
-authored citations, copied tracking status or a source-of-truth change. External exporters return
-mappings; inserting links is an ordinary source edit/PR under project authority.
-
-The recognizer deliberately accepts a narrow subset:
-- One complete footer at end of file (only blank lines may follow), exact marker lines/version,
-  and one or more single-line definitions; no blank lines, titles, prose or nested blocks inside.
-- Keys are `nav-` followed by ASCII letters/digits/underscores/hyphens, unique across the whole
-  file after case/whitespace normalization. URLs are absolute HTTP(S) detail URLs with a host,
-  optional numeric port and nonempty path; no user information, whitespace or Markdown titles.
-  Keep credentials and private target metadata out of published URLs.
-- Every key is used only by a `Tracking: [ID][nav-key]` line, with zero to three leading spaces.
-  More links on that line are space-separated; IDs use ASCII letters/digits and `._/-`.
-  Repeated uses reuse one definition. These lines contain no prose or evidence assertions.
-- Authored references remain outside the footer. Possible conflicting definitions or other
-  uses, unsupported HTML context, malformed/mixed/unknown blocks stay visible and counted with
-  a diagnostic. Fenced examples do not qualify. This is not a general Markdown parser.
-
-Only validated footer definitions and their envelope are excluded from prose reading budgets.
-Visible IDs, mappings and all substantive text still count. Auto-loaded instruction byte budgets
-remain raw. An exemption alone saves no model input.
-
-For routine spec context use `bash .prdkit/scripts/bash/read-spec.sh specs/<file>.md` before
-loading text into the agent context. The compact view keeps original line numbers. It and `--stats`
-report the projection version and raw and omitted sizes. All projected views report the source
-path, observed HEAD and content blob. The working-tree snapshot may differ from HEAD; the blob
-identifies the bytes read.
-
-- `--index` lists column-zero ATX headings as a tree, with original line numbers and reading-line
-  counts. A heading's count includes its own line and its subsections, at one line per 100 characters
-  (rounded up, at least one per physical line), excluding only validated navigation.
-- `--section 'Heading text'` returns one section, from its heading through the line before the next
-  heading of equal or higher level (or EOF). Quote multiword headings. A leading heading ID (e.g.
-  `D-01` or `P1`), a defined item ID (e.g. `R-01` in a bold requirement bullet or `P1` in a Parts
-  table), or a record ID in a table selects its nearest enclosing heading. `Tracking:` links and
-  other citations do not select sections. Matching ignores ASCII case and collapses whitespace.
-  Zero or multiple matches exit 2 and list candidates with their source lines.
-- `--stats` shows accounting; `--target nav-key` resolves one validated target; `--raw` returns exact
-  source bytes. All modes are mutually exclusive; use `--help` for syntax.
-
-**Supported spec grammar for `--section` and `--index`:**
-
-Column zero means the line starts without a space or tab. Only column-zero headings (`#` through
-`######` followed by a space or end of line) start sections. A `-`, `*`, or `+` bullet at column
-zero defines an item ID only with exactly one space after the marker, then `**`, the ID, and an
-optional plain text title separated by a space or tab. The first following `**` must be on the same
-line. There are no links, code, emphasis or HTML inside the bold ID: the span allows none of `*`,
-a backtick, `[`, `]`, `<`, `>` or `\`, and does not end in whitespace, including Unicode spaces.
-After the closing `**`, only end of line, a space, or `:` `.` `,` `;` `(` is allowed as the next
-character. Other bullets are opaque; indented and nested bullets never define IDs.
-
-A column-zero table header must be at the start of the file or immediately after a heading or blank
-line, with its matching delimiter on the next line. A header/delimiter pair elsewhere is refused.
-While a table is open, all its rows are body rows, even rows that look like delimiters.
-Outer pipes are optional and `\|` stays in its cell. `Part` in the first header cell enables part
-IDs; well-formed records in first cells supply record IDs. Other text is opaque to section lookup,
-including indented code and list continuations. Plain record rows still work for status and doctor.
-
-Column-zero backtick or tilde fences and HTML comments opened with zero to three spaces are literal:
-they supply no headings or IDs. A fence closer uses the same character, at least as many markers,
-and no trailing text. For column-zero openers the closer can have up to three leading spaces;
-comments end at `-->`, even on an indented line. An indented fence is treated as possibly literal
-until a matching closer at any indentation. A column-zero heading, ID bullet, table row, fence, or
-comment opener inside it is refused, except for the matching closer.
-
-Both views check the entire file first. They also refuse ATX headings after one to three spaces or
-tabs, Setext underlines after paragraphs, block quotes, and CommonMark HTML block openers other than
-comments (with zero to three leading spaces), even directly after paragraph text. Put inline HTML
-inside a sentence, not alone on a line. Angle-bracket prose that does not start an HTML block is
-allowed. Refusals exit 2 at the first offending source line with a `--raw` hint.
-Thematic breaks with zero to three leading spaces end paragraphs without defining a heading or ID.
-A break uses at least three identical `-`, `*`, or `_` markers, optionally separated by spaces or tabs.
-
-Section output keeps the original line numbers and omits a footer only when legacy navigation
-validates it and the focused scanner sees it outside literal examples. Raw Git diffs/blobs remain
-the integrity and review artifacts; use them for link changes, source review and revision evidence.
-A projection is neither a replacement specification nor a hash/review input.
-
-## Levels
-
-| Level | Answers | Never contains |
-|-------|---------|----------------|
-| L0 product | what problem, for whom, what users do and see, what must be true | technology (except an owner-sourced C-), code names, file paths |
-| L1 architecture and optional UI design | how the parts and UI make the journeys work, and why that works | field-level schemas, step-by-step logic, implementation values |
-| L2 part | what this part guarantees | step-by-step logic, copied schemas |
-
-L0 may name the surfaces users touch (a phone app, a web page, an agent): they are part of the
-experience. Inherited platform rules are not copied: `architecture.md` links the platform
-document and names the rules it uses.
-
-## Journeys come first
-
-A journey is what a persona is trying to get done, in their situation, and what they see. It is
-the most important part of the spec: requirements and qualities cite the journeys they serve,
-and architecture exists to make the journeys work. The chain runs pain → journey → part: each
-journey solves a pain (or supports one that does), and each part exists for journeys.
-
-- **Personas** are the real target users whose problem the product solves. A persona is a
-  different person with different needs; people who do the same thing at different points of
-  the loop (one starts it, another continues it) are one persona, with one experience. Whoever
-  tests, deploys or hosts it (testers, a deploying team, self-hosters) is not a persona: their
-  needs are constraints, Operations or requirements.
-- **Pains** are what goes wrong for a persona today, each with its evidence (assumed, desk
-  research, observed or measured) and the journeys that solve it.
-- **Core loop**: the few journeys the bet depends on. The rest support them.
-- Write from the persona's side: their intent, where they are, what they do, what they see.
-- **Situation** is their context, never delivery status.
-- **Variations** cover what changes the experience: no or intermittent connection, an error,
-  a missing permission, a limit reached, first use, a mistake to undo, and the project's own.
-- **Success** is observable, for the user and for the business.
-- Group journeys by product area; the same area names group requirements.
-
-## The lifecycle decides what is needed now
-
-A product moves through owner-chosen stages. The default order is below; skip stages it does
-not need. To replace the vocabulary and order, put `**Stages**: Idea > Experimental > Stable`
-in the header of `specs/product/lifecycle.md` (or under `## Lifecycle` in `specs/SPEC.md`),
-before any stage subheadings. Keep that declaration with Now/Next when splitting stage details.
-Headings, diagrams and summary columns do not declare an order.
-
-| Stage | Means |
-|-------|-------|
-| Idea | the problem and the bet; nothing built |
-| Demo | the core loop on sample data, to show |
-| MVP | the core loop in real use by the owner, on real data |
-| Private preview | invited users on real data; it may change |
-| Public preview | anyone can join; it may still change |
-| Paid preview | anyone can join, for a fee; it may still change |
-| GA | supported; quality bands enforced; breaking changes need a migration |
-| Sunset | no new users; users export or migrate; the end date is announced |
-| Retired | stopped; data deleted or handed over |
-
-- `lifecycle.md` names the stage **Now** and **Next**, and for each stage its goal, audience,
-  environment, promise and exit criteria. Only the owner moves Now.
-- Stage names start with an ASCII letter and end with a letter/digit; letters, digits, spaces
-  and hyphens are allowed. Separate them with `>`; comparison ignores case and repeated
-  whitespace. Declare each name once. No custom-name aliases are inferred; the default alone
-  accepts `General availability` for `GA`. Now and Next name whole stages; a `since <date>`,
-  parenthesized or semicolon-delimited note may follow. Next must be later than Now; omit it
-  when there is no next stage. Separate Now/Next lines and the inline `·` form both work.
-- Malformed or duplicate declarations and unknown Now/Next values fail diagnostics; no fallback
-  order is selected. With an explicit order, unknown `from:` values also fail doctor. Without
-  one they retain the legacy source-note advisory, but status/bounds refuse classification for
-  unknown markers in either form (nonzero exit, including JSON mode). With no lifecycle at all,
-  the existing all-needed-now default remains; doctor advises when known markers lack Now.
-- An item needed only from a later stage carries `from: <stage>` with its maturity:
-  `**R-12 Choose a plan** (hypothesis, from: ga)`, `# J-07 Choose my plan (hypothesis, from:
-  ga)`, or in a part's Maturity cell. Without one it is needed now. Remove a marker once its
-  stage is reached.
-- Build for the current stage. A later item is built early only on the owner's direction;
-  `bounds.sh` lists later items apart.
-- A stage runs in an environment, which its **Environment** line names. An environment is not a
-  stage: one serves several stages and can outlast them (early access keeps taking new features
-  first once production opens). The environments topic says where each is provisioned (its
-  own account, subscription or project; a small product's production may start in the
-  early-access one) and how a release reaches it.
-- A stage's audience (testers, a demo audience) is not a persona: it lives in `lifecycle.md`.
-- The constitution's engineering rules follow the same stages: a rule deferred for now names
-  the stage it is due before (`before Public preview`), and the constitution names no stage of
-  its own.
-- `product.md` shows journeys by area and stage; each sits in the column of its `from:` stage,
-  or the current one.
-
-## Parts are the boxes of the system diagram
-
-- A part runs, ships or stores on its own: an app, a service, a worker, a store. Name it by what
-  it is (phone app, backend, web client), not by a concern.
-- A part no journey needs is a question for the owner.
-- Components (API, storage, identity, sync) are sections of the part file. Each component's
-  behaviors and invariants sit under it and keep the part's numbering (`P2.B-07`).
-- A separately tracked subpart has its own architecture parts-table row and main part file,
-  e.g. `# P2.1 Index`, with `**Parent**: P2` in the header before the first section (on its own
-  line or as a ` · ` field). The field, not the ID's spelling, declares the relationship.
-  The parent must be a known part with no parent of its own: only one level, no cycles.
-  Keep each obligation with the part or subpart that owns it (`P2.1.B-07`, `P2.1.I-01`);
-  the parent does not repeat its subparts' obligations.
-- External systems are not parts; the interfaces topic lists them.
-- Build and delivery tooling (CI, migrations, setup jobs, developer utilities) is not a part:
-  the operations topic, one line each.
-
-## Diagrams
-
-People read a simple diagram faster than the paragraph it replaces. Draw flows, states and
-structure in Mermaid (GitHub renders it), and cut the prose a diagram makes redundant:
-
-- `architecture.md` Shape opens with a `flowchart` of users, parts and external systems and what
-  flows between them.
-- The core loop's path through the parts is a `sequenceDiagram`; so is any other key journey's.
-- A journey with branches shows its scenario and variations as a `flowchart`.
-- Anything with a lifecycle (a record, an order, an account) is a `stateDiagram-v2`.
-- A part with several components opens with their `flowchart`.
-
-Keep each diagram small, about a dozen nodes; split rather than grow. Quote a label that holds
-punctuation (`A["Saved; not sent"]`): a bare `;` or `:` breaks the render. Diagrams show; text items
-define: IDs, promises and failure meanings stay in text, where agents and checks read them.
-
-## Writing
-
-- **Crisp**: the shortest wording that keeps the meaning. One fact once, in its home
-  (Organizing); no filler, no jargon. A reader should never wonder what a sentence adds.
-- **Roles, never people**: the owner, an operator, a worker. Where tooling needs an account,
-  name its handle (`@account`), not the person.
-- **Paths are repo-relative**. Another repository is `org/repo` plus a path inside it. Never a
-  local machine path.
-- **Sources** are short: `Source: owner, 2026-10-12: "<the operative words>"`, verbatim, trimmed
-  with `…`. One source per item.
+Read only as needed: [stages](#the-lifecycle-decides-what-is-needed-now), [diagrams](#diagrams),
+[budgets](#budgets), [decision disposition](#decision-disposition), [change metadata](#optional-change-metadata),
+[linked repositories](#ownership-across-repositories), [tracking and reader grammar](#generated-tracking-navigation).
 
 ## What earns a line
 
@@ -278,149 +26,462 @@ Keep a line only if both hold:
 2. It rejects no valid real input, environment or use. For an external system's shape, cite the
    upstream contract or a sample in `observed.md`.
 
-A line that only describes how the code currently does something is deleted: the code says it.
+Delete descriptions of how the code happens to work today.
 
-## Elements
+## Levels
 
-- **IDs**: `J-`, `R-`, `Q-`, `C-`, `N-` (L0); `P<n>` or `P<n>.<n>` parts and `D-` decisions
-  (L1); `<part>.B-` and `<part>.I-` (L2), e.g. `P3.B-02`. Item numbers after `-` use two
-  or more digits. Never renumber; retire with
-  `retired: <reason>` on the same line (a heading: `## D-12 <title> (retired: <reason>)`). An ID
-  lives on one line: retired in place while its file stays; when its part or file goes, it is
-  listed once under `## Retired` in `architecture/retired.md`, which `architecture.md` links:
-  `- P3 Store: retired: now a component of P1.` and
-  `- **P3.B-01 <title>**: retired: now P1.B-21.` Lower levels cite upper ones; tests cite the
-  IDs they prove.
-- **Maturity**: each J, R, Q and part is `hypothesis` or `validated`; build no strict validators
-  on hypothesis items. Validated needs evidence: for a J, R or Q, an owner-stated need or
-  observed use; for a part, it runs and its checks pass in a real environment. Only the owner
-  promotes.
-- **Planned**: `planned: <change>` marks owner-decided intent not built yet, written with the
-  maturity: `**R-04 Title** (validated, planned: 012-export)`, or in a part's Maturity cell
-  `hypothesis, planned: 012-export`. Undecided intent stays in the change record. Remove the
-  marker in the PR that builds it.
-- **Enforcement**: each Q and I names, after `Enforced by:`, what keeps it true (a test, an
-  analyzer, a metric, `owner review`) or `unenforced`.
-- **Qualities are bands** with a method (`p95 sync under 5 s on a slow network`), never a tuning
-  number.
-- **Constraints**: Scope names the parts and journeys a C- binds, or `all`. A C- says what must
-  hold; the constitution's Action policy says who may act and links the C- for a limit such as a
-  spending ceiling.
-- **Bounds**: constraints, non-goals and qualities bind every change. `bounds.sh <change>` lists
-  those in its scope; the change marks each it could break (change.md, The record).
-- **Left open**: each level ends with the details agents choose within existing bounds. An owner
-  deferral is not one: it keeps its limit and revisit trigger in its home, and no agent overrides
-  it. `product.md` has none.
+| Level | Answers | Never contains |
+|-------|---------|----------------|
+| L0 product | whose problem, what users do and see, what must be true | technology (except an owner-sourced C-), code names, file paths |
+| L1 architecture and optional UI design | how parts and UI support journeys, why it works | field-level schemas, step-by-step logic, implementation values |
+| L2 part | what this part guarantees | step-by-step logic, copied schemas |
 
-### Optional change metadata
-
-- In a change header before the first section, use `**Tags**: cleanup, small batch` for
-  grouping or filtering only. Separate tags by commas; each tag uses only ASCII lowercase
-  letters, digits, spaces, `-`, `_`, and `.`.
-  Omit the line or leave it blank if not stated. The open helper rejects malformed tags
-  in a customized template before creating a record or branch. Tags do not affect scope,
-  status signals, review, or acceptance. On close, the dated log line ends with ` · **Tags**: cleanup, small batch`
-  when valid tags are present. Omit `**Tags**` from the close helper's description argument;
-  the helper adds the suffix outside the 300-character description limit and escapes `_` and
-  `www.` to keep them literal in Markdown. Do the same when writing a close entry by hand.
-  Doctor advises on malformed tags; status omits them and close refuses them. Duplicate `Parts`,
-  `Journeys`, or `Tags` fields are errors in doctor, status, bounds, and close.
-- In `## Tasks`, use `- [ ] (P2.1) T003 <outcome; dependency; check name>` to assign a task.
-  The part must exist and be explicitly named in the header, e.g.
-  `**Parts**: P2, P2.1`; listing a parent does not implicitly list its children. A task without
-  the prefix is unassigned. Delete task lines on delivery per [change.md](change.md).
-- `status.sh --json` lists explicit relationships in `part_parents` (`id`, `parent`). For
-  each open change, `tags` is a list, `tasks_by_part` has `part`, `checked`, `total` for parts
-  with recorded assignments, and `unassigned_tasks` has `checked`, `total` for unassigned
-  tasks. Invalid assignments are reported separately in `invalid_task_parts` (`part`, `line`,
-  `reason`: `unknown`, `outside`, or `malformed`) and do not count toward task progress.
-  Part IDs are resolved in the checkout supplying the change record. An unstated list or tally
-  is `null`, not zero. Counts stay with the named part;
-  readers can roll up by following `part_parents` without counting any task twice.
-- These fields are optional. Do not infer a tag, parent, or task assignment from prose.
-
-## Resolve owner answers
-
-`specs/inbox.md` is an owner-input queue with a temporary processing handoff, as defined in
-[inbox.md](inbox.md). Process an answer when received and on resume before asking it again;
-implementation or merge need not be complete before the answered item leaves the inbox.
-
-1. Read the question and answer together, checking identity, revision and option meaning against
-   what the owner actually saw. A number selects that revision's option, never a newly reordered
-   list. Preserve the meaning and qualifications. An ambiguous, conflicting or partial answer
-   leaves only the unresolved question open, linked to the resolved portion. Record a received
-   answer durably before moving on if incorporation cannot finish immediately.
-2. Apply the decision to its canonical home: product intent in L0, design in L1/L2, authority in
-   the constitution's Action policy, holds/waivers in `specs/records.md`. Record the disposition,
-    operative owner words verbatim, date and source (conversation reference, PR/comment URL or
-    recorded git revision/path). For a long hold or waiver quote, use the checked authority
-    reference in [protocol.md](protocol.md), without shortening the operative row. The authority
-    file is exempt from reading budgets: it is verbatim evidence read only on demand.
-    Relayed words keep their original source. A bare option number also needs the selected
-    option's meaning. The canonical entry is the record; do not duplicate a
-   transcript. Retain the inbox ID as plain provenance text or an
-   immutable source link, not a live link back to an entry that will be removed. Update the actual
-   governing requirement, design or policy, reconcile superseded contradictory text and affected
-   references, and retain concise rationale where it explains the choice. An appended quote or
-   `folded` label alone is not incorporation. Agent defaults must be labeled as agent decisions.
-   Missing historical provenance stays explicitly unknown with the available evidence; ask the
-   owner only when that uncertainty affects meaning or authority, not merely to fill a field.
-3. Transfer remaining work to a change's Tasks/State and link it with `planned: <change>` for
-   unbuilt intent. Preserve acceptance, attempt/fix-round limits and explicit holds; an answered
-   question does not grant implementation, promotion or delivery authority. An owner decline or
-   deferral goes to its home (Organizing) with its reason and revisit trigger; a proposal to
-   decline is still open until decided under the applicable authority.
-4. Re-read the destination and diff: verify they contain the full decision and provenance and the
-   remaining obligations have a durable home, then remove the answered item and stale links to it
-   in the same edit.
-   If folding is blocked, keep the answer under To incorporate as `processing`, with the blocker,
-   next actor and destination; only an actual unanswered clarification belongs in Waiting for you.
-   Never delete solely because an item says `folded`, `declined` or `deferred`.
-   Acknowledge the decision, canonical path/ID, remaining work/holds and
-   whether the inbox item was removed, narrowed or awaits processing. Never claim incorporated
-   without that verification.
-
-Git keeps committed inbox content, not uncommitted conversations: preserve the answer's
-provenance in the same durable edit. Create no `specs/inbox-archive.md` or parallel answers
-database unless the owner asks for an audit record with an agreed purpose and retention; it never
-becomes a competing source of current intent.
+L0 can name surfaces users touch (app, page, agent). `architecture.md` links the inherited
+platform document and names the rules used without copying them.
 
 ## One-way doors
 
-Data ownership, a breaking interface change, a technology choice, a trust boundary, a product
-constraint, anything that deletes user data. These take tier T3 ([protocol.md](protocol.md)).
-Everything else is a two-way door: decide, then record a decision that binds later work in its
-L1/L2 home now, one that only explains this diff in the PR.
+Data ownership, breaking interfaces, technology choices, trust boundaries, product constraints
+and deleting user data require T3 ([protocol.md](protocol.md)). For reversible choices within
+authority, decide. Record a decision that binds later work in its L1/L2 home now; explain
+diff-only choices in the PR.
 
-## Budgets
+## Writing
 
-Budgets are reading budgets, never targets: never pad toward one, and never drop an item that
-passes the line test to fit. A line counts once per 100 characters, so a long row counts as the
-lines it takes to read. Past a budget, tighten the wording, move detail to code or tests, or
-split (Layout). `observed.md` 150 lines, split into `observed/<area>.md`; an open change 150,
-split into changes that each ship on their own; `.prdkit/history/log.md` and
-`.prdkit/history/archive.md` 150 each, older closes indexed in the archive
-even past a long-open change (compact.md); `inbox.md` 150, answers incorporated and the rest
-reviewed with the owner; `records.md` 150, lifted, expired and superseded lines removed (git keeps them).
+Use the fewest plain words that preserve meaning. Name roles, never people; use `@account`
+where tooling requires it. Use repository-relative paths, prefixed with `org/repo` for another
+repository, never machine paths. Keep one short source per item, e.g.
+`Source: owner, 2026-10-12: "<operative words>"` (verbatim; mark cuts with `…`).
 
 ## Organizing
 
-Organize architecture by part. A concern that crosses parts (security, observability, data) is a
-topic of `architecture/`; one that belongs to a part stays in the part file. Edit in place: no amendment journals,
-history sections or "reviewed, no change" notes.
-
-**One home per fact.** Elsewhere a fact is cited by ID or link, never restated; a summary (What
-must be true, Key decisions, Key areas, Risks) is a line and an ID or link per item. A change that
-edits a fact turns its other copies into citations.
+**One home per fact.** Edit in place; no amendment journals, history sections or “reviewed,
+no change” notes. Summaries give one line and an ID or link per item. When editing a fact,
+replace other copies with citations, including stale values under different wording.
+Keep part-specific concerns in the part and cross-part concerns in `architecture/` topics.
 
 | Fact | Home |
 |------|------|
-| The journeys, R and Q a part serves | its row in the architecture parts table (`bounds.sh` reads its journeys) |
-| An interface's promise: compatibility, failure meaning | the owner part's Interfaces, linking the schema in code; the interfaces topic is an index |
-| A quality band | the Q-; a part's Budgets states only its share |
-| What users see when something fails | the journey's Variations; a part's Failure gives the mechanism |
-| Why the design works: claim, mechanism, assumptions | the why-it-works topic, citing its D- |
-| Alternatives (one managed or off-the-shelf) and why each lost, when to revisit | the D-, with its source; the design it shapes lives in its part or topic |
-| A technology choice | owner-imposed: a C-; otherwise a D- |
-| A deferral | owner decline: an N-; an owner-deferred design choice: its D-, with the limit and revisit trigger; a later stage: `from:`; a detail agents choose: Left open; needs the owner: the inbox. Never a change record |
-| Live status: built, in flight, waiting on the owner | generated by `status.sh`; `product.md` links the inbox |
+| Journeys, R and Q served by a part | Architecture parts-table row (`bounds.sh` reads its journeys) |
+| Compatibility and failure promise | Owner part's Interfaces, linking the schema in code; the interfaces topic only indexes it |
+| Quality band | Q- only; part Budgets gives just its share |
+| User-visible failure | Journey Variations; part Failure explains the mechanism |
+| Why a design works | `why-it-works` topic: claim, mechanism, assumptions and D- citation |
+| Alternatives, why each lost, when to revisit | D- with source; include a managed or off-the-shelf alternative. Put the design in its part or topic |
+| Technology choice | Owner-imposed: C-; otherwise D- |
+| Deferral | Owner decline: N-; owner-deferred design: D- with limit and revisit trigger; later stage: `from:`; agent choice: Left open; owner needed: inbox. Never the change record |
+| Built, in flight, waiting on owner | Generated by `status.sh`; `product.md` links the inbox |
+
+### Direction
+
+Beside purpose and stage in `product.md` or `SPEC.md`, choose one form:
+
+- **Durable** (across stages): **Aim**, **Optimize for**, **Core bets**,
+  **Hard boundaries**, **Basis**. Link the lifecycle from Stage. Keep the current
+  priority, why, next proof and deferrals together on the lifecycle or stage page.
+  Record progress in the change or its evidence. Completing a task alone needs
+  no product or lifecycle edit. Intent and stage changes keep their usual review.
+- **Stage-specific** (when the choice itself lasts one stage): **Now**, **Why**,
+  **Next proof**, **Later** (with a revisit trigger), **Basis**.
+
+Reuse an equivalent section. No migration required. If undecided, keep the last
+confirmed choice and add **Question** with the inbox link; block only dependent
+work. Never invent a priority or successor.
+
+At planning, owner answers, stage changes, proof completion or contrary observations,
+compare the summary with its sources. Fold changed decisions into their governing
+entries and reconcile the summary in the same change. Leave accurate text alone:
+no date bumps. Reviewers check meaning; tools cannot determine owner agreement.
+
+For diagnostics use the template's `- **Label**: value` lines under `## Direction`
+or another unique plain level-two heading. **Basis** with **Next proof** or any of
+**Optimize for**, **Core bets**, **Hard boundaries** opts in. Use each field once.
+Put space-separated inline links to the governing sources on
+**Basis**, e.g. `[Journey](product/journeys/j-01-start.md#success) [Decision](#choice)`.
+Use simple relative Markdown paths under `specs/` and unique plain ASCII heading
+anchors. For the stage form link the proof itself; its source section can declare
+`**Proof status**: complete` or `**Proof expires**: YYYY-MM-DD` (due that day).
+Doctor checks references and compares Stage and next with Lifecycle in both forms.
+For durable Direction, check the stage proof manually.
+
+### Decision disposition
+
+Optional before final review: integrate operative clauses into the governing requirement,
+part/topic, interface, policy or hold. Preserve provenance, unfinished work, gates and acceptance
+in their homes. Keep a decision that still explains a rejected alternative, reserved choice,
+expiring exception or revisit trigger; cite the rule. Keep it too if any clause lacks a home.
+
+Retire a rationale that no longer affects a choice only after checking destinations and active
+references. Keep the ID, reason, destination and a pinned history reference (commit and path).
+The commit must stay reachable from a shared Git ref; a squash-merged branch-only commit fails.
+
+## Elements
+
+- **IDs**: `J-`, `R-`, `Q-`, `C-`, `N-` at L0; [parts](#parts-are-the-boxes-of-the-system-diagram)
+  and `D-` at L1; `<part>.B-` and `<part>.I-` at L2 (`P3.B-02`). Use at least two digits
+  after `-`. Lower levels cite higher ones; tests cite IDs they prove. Never renumber.
+- **Retirement**: mark `retired: <reason>` on the defining line, including headings
+  (`## D-12 <title> (retired: <reason>)`). If the part or file goes, list each ID once
+  under `## Retired` in `architecture/retired.md`, linked from `architecture.md`:
+  `- P3 Store: retired: now a component of P1.` or `- **P3.B-01 <title>**: retired: now P1.B-21.`
+- **Maturity**: every J, R, Q and part is `hypothesis` or `validated`. Only the owner promotes.
+  Validation requires owner-stated need or observed use for J/R/Q; a part must run and pass
+  checks in a real environment. On a hypothesis, never impose strict input validation that
+  could reject real use. Maturity never waives a C-, N- or Q/I enforcement.
+- **Planned**: `planned: <change>` marks owner-decided intent not built yet. Write it with
+  maturity (`**R-04 Title** (validated, planned: 012-export)` or `hypothesis, planned: 012-export`
+  in a part's Maturity cell). Remove it in the implementing PR. Undecided intent stays in the
+  change record; put questions for the owner in the inbox.
+- **Enforcement**: each Q and I states `Enforced by:` a test, analyzer, metric, `owner review`
+  or `unenforced`. Qualities specify bands with a method (`p95 sync under 5 s on a slow
+  network`), never tuning values.
+- **Bounds**: constraints, non-goals and qualities bind every change. A C- names the limit
+  and Scope (parts and journeys or `all`); the constitution's Action policy links it and says
+  who may act. [Record how each at-risk bound holds](change.md#the-record); take conflicts
+  to the owner.
+- **Left open**: end each level with details agents may decide within bounds (`product.md`
+  has no such section). Never override an owner deferral or list it here. Keep its limit and
+  revisit trigger in its home.
+
+### Optional change metadata
+
+Never infer tags, parents or assignments from prose.
+
+- Before the first section, `**Tags**: cleanup, small batch` groups or filters only. Separate
+  tags with commas. Each uses only ASCII lowercase letters, digits, spaces, `-`, `_`, `.`.
+  Omit or leave blank if unstated. Tags never affect scope, status signals, review or acceptance.
+- Opening rejects malformed template tags before creating a record or branch. Doctor advises
+  on malformed tags; status omits them and close refuses them. Duplicate `Parts`, `Journeys`
+  or `Tags` fields are errors in doctor, status, bounds and close.
+- Omit tags from the close description. The helper appends ` · **Tags**: cleanup, small batch`
+  to the dated log line outside the 300-character description limit, escaping `_` and `www.`
+  as literal Markdown. Match that format for manual closes.
+- In `## Tasks`, use `- [ ] (P2.1) T003 <outcome; dependency; check name>`. The part must
+  exist and appear explicitly in `**Parts**: P2, P2.1`; a parent never implies its children.
+  No prefix means unassigned. Delete delivered lines per [change.md](change.md).
+
+`status.sh --json` reports `part_parents` (`id`, `parent`) and per open change:
+`tags`, `tasks_by_part` (`part`, `checked`, `total`) and `unassigned_tasks` (`checked`,
+`total`). Unstated lists or tallies are `null`, not zero. Parts resolve in the record's
+checkout. Roll up named counts via `part_parents` without double counting. Invalid assignments
+appear only in `invalid_task_parts` (`part`, `line`, `reason`: `unknown`, `outside`, `malformed`),
+never in progress.
+
+## Resolve owner answers
+
+Process answers on receipt and on resume before asking again. The [inbox](inbox.md) holds
+questions and temporary handoffs. An answer can leave before implementation or merge.
+
+1. **Recover the meaning.** Match the question, identity, revision and options the owner saw.
+   A number selects that revision's option only. Preserve its meaning and qualifications.
+   For partial, ambiguous or conflicting answers, incorporate what is settled and leave only
+   the unresolved question open, linked to that decision. If incorporation cannot finish
+   immediately, persist the answer before moving on.
+2. **Change the rule.** Edit the governing L0 intent, L1/L2 design, constitution's Action
+   policy or `specs/records.md` hold/waiver. Reconcile contradictions and affected references.
+   A quote or `folded` label alone changes no rule. Keep useful rationale and the disposition.
+   Put a decided decline or deferral in [its home](#organizing) with reason and revisit trigger;
+   a suggestion to decline stays open until authorized. Label agent defaults as agent decisions.
+3. **Preserve provenance there.** Replace the item's Source with the operative owner words verbatim,
+   date and original source (conversation reference, PR/comment URL or Git revision/path),
+   including for verbatim relays. Keep a numeric answer's selected meaning too. Use the
+   [checked authority reference](protocol.md#authority) for long hold/waiver quotes without
+   shortening operative rows. `specs/authority.md` is verbatim evidence, read on demand and
+   budget-exempt. Mark missing history unknown with available evidence; ask only if it affects
+   meaning or authority. Keep the inbox ID as text or an immutable link, never a live link
+   to an entry about to disappear.
+4. **Preserve obligations.** Transfer remaining work to Tasks/State; link unbuilt intent with
+   `planned: <change>`. Keep acceptance, attempt and fix-round limits and explicit holds.
+   An answer alone grants no implementation, promotion or delivery authority.
+5. **Verify before removing.** Re-read the destination and diff for full meaning, provenance
+   and durable obligations. Only then remove the answered item and stale links in the same edit.
+   If blocked, keep the answer under **To incorporate** as `processing` with blocker, next
+   actor and destination. Only unanswered questions belong in **Waiting for you**. Never
+   delete on a `folded`, `declined` or `deferred` label alone.
+
+Acknowledge the decision, path/ID, remaining work and holds, and whether the item was removed,
+narrowed or awaits processing. Claim incorporation only after verification. Git keeps committed
+history, not conversations. No transcript or second answer archive unless the owner requests
+an audit record with agreed purpose and retention; it never governs current intent.
+
+## Journeys come first
+
+Trace pain → journey → part. Each journey addresses a pain or supports one that does. The core
+loop is the few journeys the bet depends on. Group journeys and requirements by the same areas;
+R and Q items cite the journeys they serve.
+
+- Distinguish personas by real user needs, not by who starts or continues the same experience.
+  Testing, deploying or hosting alone doesn't make a persona. Put those needs in constraints,
+  Operations or requirements.
+- Name what goes wrong today, the evidence (assumed, desk research, observed or measured)
+  and the journeys that solve it.
+- Write one intent from the persona's side: situation (context, never delivery status),
+  actions and what they see. Include variations that change the experience: first use,
+  connectivity loss, errors, permissions, limits, undo and project-specific cases.
+  Make success observable for both user and business.
+
+## The lifecycle decides what is needed now
+
+Name **Now** and **Next** in the lifecycle. Build for Now. Only the owner advances it or
+directs early work on later items. `bounds.sh` separates later items. Mark them beside maturity:
+`**R-12 Choose a plan** (hypothesis, from: ga)`, `# J-07 Choose my plan (hypothesis, from: ga)`
+or `from: <stage>` in a part's Maturity cell. Unmarked items are due now. Remove reached
+markers. In `product.md` place each journey by area in its `from:` column or the current stage.
+
+The owner may skip stages. Default order:
+
+| Stage | Means |
+|-------|-------|
+| Idea | Problem and bet; nothing built |
+| Demo | Show the core loop on sample data |
+| MVP | Owner uses the loop on real data |
+| Private preview | Invited users, real data; may change |
+| Public preview | Anyone can join; may change |
+| Paid preview | Anyone can join for a fee; may change |
+| GA | Supported; quality bands enforced; breaking changes require migration |
+| Sunset | No new users; export or migrate; end date announced |
+| Retired | Stopped; data deleted or handed over |
+
+Give each stage a goal, audience, environment, promise and exit criteria. Stage audiences
+are not personas. The **Environment** line names where the stage runs. An environment can
+serve and outlast several stages. The environments topic names provisioning (account,
+subscription or project, possibly shared initially) and the release path. The constitution
+uses the same stages for deferred rules (`before Public preview`), never its own stage.
+
+For custom order, declare `**Stages**: Idea > Experimental > Stable` in the header of
+`specs/product/lifecycle.md` or under `## Lifecycle` in `specs/SPEC.md`, before stage
+subheadings. Keep it with Now/Next when splitting. Headings, diagrams and columns don't set order.
+
+- Separate unique names with `>`. Use ASCII letters, digits, spaces and hyphens; start with
+  a letter and end alphanumeric. Matching ignores case and repeated whitespace. Only the
+  default accepts `General availability` for `GA`; no custom aliases.
+- Now and Next use whole names, optionally followed by `since <date>`, a parenthesized note
+  or a semicolon and note. Use separate lines or inline `·`. Next must be later; omit if none.
+- Malformed or duplicate declarations and unknown Now/Next fail diagnostics without fallback.
+  Unknown `from:` fails doctor with explicit order, otherwise gets the legacy source-note
+  advisory. Status and bounds refuse either (nonzero even in JSON). Without a lifecycle
+  everything is needed now; doctor advises on known markers without Now.
+
+## Parts are the boxes of the system diagram
+
+Name a part by what runs, ships or stores independently (app, service, worker, store).
+Ask the owner about any part no journey needs. External systems belong in the interfaces index.
+
+- Components such as storage and sync are sections of the part. Keep behaviors and invariants
+  under each component, numbered across the part (`P2.B-07`).
+- A separately tracked child needs its own parts-table row and main file (`# P2.1 Index`).
+  Declare `**Parent**: P2` before the first section, alone or as a ` · ` field. The field,
+  not spelling, establishes parentage. Each child adds one numeric segment to its declared
+  parent. Require an acyclic chain to a known top-level part, three levels maximum
+  (`P2` → `P2.1` → `P2.1.3`). Keep `P2.1.3.B-07` and `P2.1.3.I-01` only with their owner.
+- Simple delivery tooling gets one line per job in Operations. Where rules need IDs, use a
+  part with `**Kind**: tooling` in its header, numbered obligations, `**Code**` and tests.
+  It owns provisioning and release; consuming parts specify resources. Tooling may sit
+  outside the diagram's runtime flow. Omit Kind for ordinary parts.
+
+## Diagrams
+
+Use Mermaid instead of redundant prose. Open architecture Shape with a `flowchart` of users,
+parts, external systems and flows. Use `sequenceDiagram` for the core loop and other key
+journeys, `flowchart` for branching scenarios with variations and to open multi-component
+parts, `stateDiagram-v2` for lifecycles.
+
+Split beyond about a dozen nodes. Quote punctuation (`A["Saved; not sent"]`); bare `;` or
+`:` breaks rendering. Keep IDs, promises and failure meanings in text.
+
+## Layout
+
+Use one core form. Small projects can use `specs/SPEC.md` (`spec-template.md`, L0–L2,
+300 reading lines). On overflow move everything to the split form in one change and delete
+`SPEC.md`. Optional L1 `specs/design.md` works with either: Direction, Composition, Copy
+and Decisions citing J-/Q- IDs, implementation values in code.
+
+Start each file from its project template in `.prdkit/templates/`: `product-template.md`,
+`journey-template.md`, `requirements-template.md`, `qualities-template.md`,
+`constraints-template.md`, `non-goals-template.md`, `lifecycle-template.md`,
+`architecture-template.md`, `design-template.md`, `architecture-topics-template.md`,
+`decision-template.md` or `part-template.md`. For users and retired IDs follow the product
+and architecture template comments respectively.
+
+Paths below are relative to `specs/`. Each level opens with a one-page summary linking
+detail. Keep small topics in the summary until it overflows.
+
+| File | Content | Budget per file | Split into |
+|------|---------|-----------------|------------|
+| `product.md` | L0 summary: sentence, stage, direction, problem, pains, diagram, personas, core and supporting journeys, key promises, bet, inbox link | 80 + up to 20 for [Direction](#direction) | `product/`; move all pains and personas to `product/users.md`, summarize main ones |
+| `product/users.md` | All pains and personas | 150 | `product/users/<area>.md` |
+| `product/journeys/j-NN-<slug>.md` | One journey | 150 | Two linked journeys, one intent each; first keeps ID |
+| `product/requirements.md`, `product/qualities.md`, `product/constraints.md` | R by area, Q, C respectively | 300 | `product/<category>/<area>.md` |
+| `product/non-goals.md` | N items | 150 | `product/non-goals/<area>.md` |
+| `product/lifecycle.md` | Stages | 150 | `product/lifecycle/<stage>.md`; retain order and Now/Next |
+| `architecture.md` | L1 summary: sentence, diagram, parts and purpose, core path, key decisions and areas, risks, Left open | 100 | Topics or parts |
+| `design.md` | Optional UI summary | 100 | Tighten and link longer decisions |
+| `architecture/<topic>.md` | `security`, `observability`, `data`, `interfaces`, `why-it-works`, `environments`, `operations` | 300 | `architecture/<topic>/<area>.md` |
+| `architecture/decisions.md` | One `## D-NN <title>` per decision | 300 | `architecture/decisions/<area>.md`; one long decision: `decisions/D-NN.md` |
+| `architecture/retired.md` | Retired parts and moved IDs | 300 | `architecture/retired/<area>.md`, each under `## Retired` |
+| `parts/p<n>-<slug>.md` | L2 summary: purpose, components, behaviors, invariants, interfaces, failure, budgets | 200 | `parts/p<n>-<slug>/<component>.md` |
+| `parts/p<n>-<slug>/<component>.md` | One component | 200 | Two components |
+
+Keep IDs stable and one line and link per piece in the parent. Pieces inherit their file
+type's budget; split oversized pieces into siblings (two areas, `product/lifecycle/<stage>-<part>.md`,
+`decisions/D-NN-<part>.md`). Open with the parent's title (`# P<n> <part> — <component>`;
+`# <title> — <part> (D-NN)` avoids redefining a decision).
+
+Keep split files reachable by links from `product.md`, `architecture.md` or `design.md`.
+Folder links reach direct files; retired files are exempt from reachability checks.
+`observed.md` links its own pieces. Links must resolve, including in the archive.
+Never cite `.prdkit/history/` in the spec. Read the archive only on demand for past
+directions, lessons or outcomes. `git show <sha>:<path>` is code, not a link.
+
+## Budgets
+
+Budgets are reading budgets, never targets. Never pad; never drop an item that passes the
+line test to fit. Doctor counts one line per 100 characters rounded up, minimum one per
+physical line. Tighten, move implementation detail to code/tests or [split](#layout).
+
+Only the split `product.md` beside `product/` gets extra room: 80 reading lines
+plus the size of one valid Direction block (heading, fields and separating blanks),
+up to 100 total. Unused room cannot pay for other text.
+
+Other defaults are 150 reading lines each:
+
+- `.prdkit/memory/constitution.md`: authority, tiers, concerns and rigor. Replace superseded
+  rules; link detailed procedures in project docs.
+- `specs/observed.md`: split into `observed/<area>.md`.
+- Open changes, `.prdkit/history/log.md` and `.prdkit/history/archive.md`: [compact](compact.md);
+  index older closes even past a long-open change.
+- `specs/inbox.md`: incorporate answers and review the rest with the owner.
+- `specs/records.md`: remove lifted, expired and superseded rows. A HOLD reminder never lifts it.
+
+Root agent files (`CLAUDE.md`, `AGENTS.md`, …) default to 16,384 raw bytes each.
+Keep stable orientation and essential instructions; move change detail to its record or linked docs.
+
+## Ownership across repositories
+
+In linked projects only the root owns product and architecture. Allocate parts before delivery
+in one `## Parts` table in root `specs/architecture.md`. Every active row, including the
+root's, needs a bare GitHub `owner/repo` in `Repository`. In `Spec`, put the repository-relative
+`specs/parts/<filename>.md` in backticks. Name the main part file; components retain
+their subdirectories. Resolve even a remote Parent by its own allocation. Interpret part
+references and `Code:` paths in the owning repository.
+
+Land required root edits first. A linked repository edits its own parts and normally owns
+its change and closing history. For **one record delivering across repositories**:
+
+- Land the record on its repository's default branch with `**Step**: specified`,
+  `**Delivery**: cross-repo` and `**Lenses**: none` or comma-separated review lenses.
+  Keep the committed record and delivery markup until cross-repo close. Each receiving
+  outcome needs a task naming a part in `**Parts**` allocated to that repository and its PR:
+  `- [ ] (P2) T003 <outcome> — PR: https://github.com/org/repo/pull/42`.
+- The receiving PR has no local record. Put one unindented `Change:` line in its description
+  naming the record repository. Pass the locator after `Change:` to
+  `.prdkit/scripts/bash/check-review.sh --pr <receiving PR URL> <locator>`. The pinned record
+  sets minimum tier and lenses; receiving approvals still apply.
+- `Change: org/repo:export-csv-k4m` needs the full coded ID, as do `1-x2`, `12-report-k4`
+  and `123b-x1`. `Change: org/repo:N` takes the positive legacy number without leading zeroes.
+  A first segment of three or more digits is legacy (`org/repo:404` for `404-page-k4`).
+
+Use `doctor.sh --resolve-linked` or `status.sh --resolve-linked` in the record repository.
+`ready to close — include in the next PR` is information, never a finding. Every named PR
+must be merged or closed unmerged with an unedited comment by a numeric `review-owner` of
+the record repository, one `Drops: org/repo:42 T003` line per task. Here `org/repo:42`
+identifies the **receiving PR**.
+
+Close on the next PR for another change there, never a branch or PR named after the record.
+After that head passes, run `close-change.sh --ride-along --pr <url> <record-id> "<log text>"`
+on its branch, push and get fresh approvals from every role on the final head
+([closing](review.md#closing)).
+
+## Generated tracking navigation
+
+For routine context use `bash .prdkit/scripts/bash/read-spec.sh specs/<file>.md`.
+Use raw Git diffs/blobs for source review, links, integrity and revision evidence. A projection
+never replaces the spec or supplies hash/review input. Its path, observed HEAD and content blob
+identify working-tree bytes that may differ from HEAD.
+
+Choose one mode (`--help` for syntax). Compact output keeps source line numbers and, like
+`--stats`, reports projection version and raw/omitted sizes. `--target nav-key` resolves
+a validated target; `--raw` returns exact bytes.
+
+- `--index` shows the heading tree with source lines and reading-line counts including the
+  heading and subsections.
+- `--section 'Heading text'` returns the heading through the line before the next equal or
+  higher heading or EOF, preserving source numbers. Quote multiword headings. A leading
+  heading ID, defined item ID or table record ID selects its enclosing section; citations
+  and tracking links don't. Matching folds ASCII case and collapses whitespace. Zero or
+  multiple matches exit 2 with candidates and source lines.
+
+**Optional tracking links.** Put short IDs near their items, below headings to preserve
+anchors. Exporters supply mappings; insertion is an ordinary authorized source edit/PR.
+These same-file links provide navigation only, never evidence, authored citations, copied
+status or new authority.
+
+```markdown
+Tracking: [REC-123][nav-rec-123]
+
+<!-- prdkit:navigation:v1 begin -->
+[nav-rec-123]: https://tracker.example.test/items/REC-123
+<!-- prdkit:navigation:v1 end -->
+```
+
+- One final footer with exact markers, only blank lines after. Inside: one or more active
+  single-line definitions, no blanks, titles, prose or nested blocks. Authored references
+  stay outside. Fenced examples don't count.
+- Keys: `nav-` plus ASCII letters, digits, underscores or hyphens; unique file-wide after
+  case/whitespace normalization. Use absolute HTTP(S) detail URLs with host, optional numeric
+  port and nonempty path. No user information, whitespace, credentials or private metadata.
+- Every key must be used, only on `Tracking: [ID][nav-key]` lines indented zero to three
+  spaces. Separate links with spaces; IDs use ASCII letters, digits and `._/-`. Reuse one
+  definition per key. No prose or assertions.
+- Conflicting definitions, other uses, unsupported HTML contexts and malformed, mixed or
+  unknown blocks remain visible and counted with diagnostics. Only validated definitions
+  and their envelope are exempt from prose budgets. Visible IDs, mappings and substantive text count.
+  Raw context bytes never shrink by exemption alone. Section output omits a footer only if
+  navigation validates it and the focused scanner finds it outside literal examples.
+
+**Supported spec grammar for `--section` and `--index`:**
+
+Use this reference for reader refusals. Both modes check the whole file first and exit 2
+at the first unsupported line with a `--raw` hint. Column zero excludes spaces and tabs.
+
+- Only column-zero ATX headings (`#` through `######`, then space or end) start sections.
+  Indented headings (one to three spaces or tabs), Setext underlines after paragraphs,
+  block quotes and CommonMark HTML block openers except comments (zero to three leading
+  spaces, even after prose) are refused. Keep inline HTML inside sentences. Angle-bracket
+  prose that doesn't start a block is allowed.
+- Thematic breaks end paragraphs without defining headings or IDs: zero to three leading
+  spaces, then at least three identical `-`, `*` or `_`, optionally separated by spaces or tabs.
+- Only column-zero `-`, `*` or `+` bullets followed by exactly one space then `**ID**`
+  define items. An optional plain title inside the bold span follows a space or tab.
+  Close at the first `**` on that line; no trailing whitespace (including Unicode),
+  `*`, backtick, `[`, `]`, `<`, `>` or `\` inside. Follow with end of line, space, `:`,
+  `.`, `,`, `;` or `(`. Other bullets, indented code and list continuations are opaque.
+- A column-zero table header with matching delimiter immediately below must start the file
+  or follow a blank line or heading. Elsewhere the pair is refused. In an open table all
+  rows are body rows, even delimiter-like ones. Outer pipes are optional; `\|` stays in
+  its cell. First header cell `Part` enables part IDs. Well-formed records in first cells
+  supply record IDs. Plain record rows still work for status and doctor.
+- Column-zero backtick/tilde fences and HTML comments opened after zero to three spaces
+  are literal. Comments end at `-->` even when indented. Close fences with the same
+  character, at least as many markers, up to three leading spaces and no trailing text.
+  Inside an indented fence until a matching closer at any indentation, a column-zero
+  heading, ID bullet, table row, fence or comment opener is refused except the closer.
+
+**Examples the other spec readers skip:** status, doctor, bounds, lifecycle and change
+readers share a different scanner. Change State fields and config treat inline `<!--` as
+field text. Outside this subset rendering may differ (block quotes, multiline code spans,
+lazy continuations, comments crossing lines after prose, fences ended by list items).
+
+- Fences use at least three backticks or tildes at any indentation. Backtick info text
+  excludes backticks. Close with the same character, at least as many markers and only
+  trailing spaces. Unclosed fences hide the rest; doctor reports the opening line.
+- Four spaces or a tab indent code unless continuing a paragraph or inside a list.
+  Lists start with `-`, `+`, `*`, `1.` or `1)` and end at a column-zero line after a
+  blank line or at a column-zero heading, fence or `<!--`.
+- A leading `<!--` hides lines through the first `-->`; doctor reports unclosed comments.
+  After prose outside code spans, comments hide text only through a same-line `-->`.
+  Without that closer the opener is literal.
+- A leading `|` starts a table; subsequent lines containing `|` continue it. Only tables
+  headed `Part` in the first cell supply part rows. Such a header always starts a new
+  table. Leave a blank line before it, lead every row with a pipe and keep comments and
+  blank lines out of the table.

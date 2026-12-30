@@ -159,6 +159,10 @@ at_tier_map_records() { # file [awk skip_fence(line) function]
                 print "projectionbad", NR, "Claude effort must be low, medium, high, xhigh or max"
             else if (permissions == "!")
                 print "projectionbad", NR, (scoped ? "OpenCode permission rules must be a nonempty list of {action, resource, effect} entries with a valid action, a glob string, and allow or deny" : "OpenCode permissions must be deny or a comma-separated list of distinct action names (no wildcards or placeholders)")
+            else if (tools == "!" && raw[6] ~ /(^|,)[ \t]*Bash[ \t]*\(/)
+                print "projectionbad", NR, ("The Claude tools column accepts tool names, not Bash(...) command restrictions." \
+                    " Omit Bash from the reviewer allowlist; the review package has the diff and context." \
+                    " For command limits, use project-wide Claude Code permissions.deny or a project-owned PreToolUse hook.")
             else if (tools == "!")
                 print "projectionbad", NR, "Claude tools must be a nonempty comma-separated allowlist of distinct tool names"
             else if (tier == "*" && (effort != "" || permissions != "" || tools != ""))
@@ -1003,9 +1007,9 @@ at_targets() { # root def
     local root="$1" def="$2" configured harness out=""
     at_def_harnesses "$def"
     [ -z "$AT_DH_ERR" ] || return 0
-    configured="$(install_manifest_value "$root/.prdkit/.manifest" harnesses 2>/dev/null || true)"
+    configured="$(install_manifest_harnesses "$root/.prdkit/.manifest" 2>/dev/null || true)"
     for harness in $AT_HARNESSES; do
-        case " $(printf '%s' "$configured" | tr ',' ' ') " in
+        case " $configured " in
             *" $harness "*) ;;
             *) [ -d "$root/.$harness/agents" ] || continue ;;
         esac

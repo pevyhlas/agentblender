@@ -2,11 +2,14 @@
 # One conservative recognizer for prose budgets and routine context. Raw source stays canonical.
 # Bash 3.2 / POSIX awk; no network, tracker, jq or generated source writes.
 
-spec_navigation() { # file budget|stats|compact|diagnostics|target|range [reference key] [expected lines and bytes]
+spec_navigation() { # file budget|line-budgets|stats|compact|diagnostics|target|range [reference key] [expected lines and bytes]
     local terminated=1 last
-    [ -f "$1" ] || { printf 'No source file: %s\n' "$1" >&2; return 2; }
-    last="$(tail -c 1 "$1" && printf x)" || return 1
-    case "$last" in x|$'\nx') ;; *) terminated=0 ;; esac
+    # Section comparisons feed LF-checked checkout and Git content on stdin.
+    if [ "$1" != - ] || [ "$2" != prose ]; then
+        [ -f "$1" ] || { printf 'No source file: %s\n' "$1" >&2; return 2; }
+        last="$(tail -c 1 "$1" && printf x)" || return 1
+        case "$last" in x|$'\nx') ;; *) terminated=0 ;; esac
+    fi
     LC_ALL=C PRDKIT_NAV_TARGET="${3:-}" awk -v mode="$2" -v terminated="$terminated" \
         -v expected_lines="${4:-}" -v expected_bytes="${5:-}" '
         function norm(s) {
@@ -113,12 +116,17 @@ spec_navigation() { # file budget|stats|compact|diagnostics|target|range [refere
             prose = raw_reading - omitted_reading
             state = valid ? "valid" : (candidate ? "retained-invalid" : "absent")
             if (mode == "budget") print prose, NR
-            else if (mode == "stats")
+            else if (mode == "line-budgets") {
+                for (i = 1; i <= NR; i++) print i, (valid && i >= start && i <= end ? 0 : weight[i])
+            } else if (mode == "stats")
                 printf "projection=prdkit-navigation-v1 state=%s raw_bytes=%d raw_lines=%d raw_reading_lines=%d prose_reading_lines=%d omitted_bytes=%d omitted_lines=%d definitions=%d\n", state, raw_bytes, NR, raw_reading, prose, omitted_bytes, omitted_lines, (valid ? definitions : 0)
             else if (mode == "diagnostics") { if (candidate && invalid) print "Generated navigation retained: " reason }
             else if (mode == "range") { if (valid) print start, end }
-            else if (mode == "compact") {
-                for (i = 1; i <= NR; i++) if (!valid || i < start || i > end) printf "%d: %s\n", i, raw[i]
+            else if (mode == "compact" || mode == "prose") {
+                for (i = 1; i <= NR; i++) if (!valid || i < start || i > end) {
+                    if (mode == "compact") printf "%d: ", i
+                    print raw[i]
+                }
             } else if (mode == "target") {
                 key = norm(ENVIRON["PRDKIT_NAV_TARGET"])
                 if (!valid || !(key in urls)) exit 1

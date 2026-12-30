@@ -38,6 +38,23 @@ the block, but an opening "# Review report" must start a complete header.
 Neither an optional standalone header nor a lint pass without --scaffold verifies
 stamp values; only --scaffold against the coordinator's saved original does.
 
+For a lens report, put Lens: NAME just after the scaffold's closing blank line,
+or on line 1 without a scaffold. Follow it immediately with the fit fields,
+then leave a blank line before report context. Lens: spec-fit requires all five
+fields; they are optional for other lenses. For example:
+
+  Lens: spec-fit
+  Mapped share: 75%
+  Acceptance evidence: 2/3
+  Deviations: 1
+  Unmapped change: diff.patch:42
+  Unsupported claim: specs/changes/001-example.md:34
+
+Use a whole percent from 0 to 100 and non-negative integers without leading
+zeroes. The acceptance numerator cannot exceed the total (0/0 is allowed).
+Repeat Unmapped change: and Unsupported claim: with one file:line reference
+per entry, or use one "none" for an empty list. Lint checks the header format.
+
 normalize writes a copy to stdout, changing only the explicit Verdict: line
 immediately before the final Counts: line. It does not infer a verdict from counts.
 Input is limited to 1 MiB (1,048,576 bytes). Values are matched case-insensitively,
@@ -220,6 +237,8 @@ REPORT_SCAFFOLD="$original" REPORT_COPY="$local_copy" awk -v mode="$mode" -v rig
         split("Critical High Medium Low", severities)
         for (i = 1; i <= 4; i++) rank[severities[i]] = i
         split("Reviewer Base Head Since Scope Model", labels)
+        split("Mapped share|Acceptance evidence|Deviations|Unmapped change|Unsupported claim", fit_labels, "[|]")
+        for (i = 1; i <= 5; i++) fit_rank[fit_labels[i]] = i
         original = ENVIRON["REPORT_SCAFFOLD"]
         if (original != "" && !read_scaffold(original)) { invalid_scaffold = 1; exit 4 }
     }
@@ -248,6 +267,55 @@ REPORT_SCAFFOLD="$original" REPORT_COPY="$local_copy" awk -v mode="$mode" -v rig
             if (original != "") problem(n, "preserve the original scaffold title and blank lines")
             else problem(n, "expected a blank line in the scaffold header")
         }
+    }
+    function valid_evidence(value,   counts, covered, total) {
+        if (value !~ /^(0|[1-9][0-9]*)\/(0|[1-9][0-9]*)$/) return 0
+        split(value, counts, "/")
+        covered = counts[1]; total = counts[2]
+        # Compare decimal strings to avoid rounding large counts.
+        if (length(covered) != length(total)) return length(covered) < length(total)
+        return ("x" covered) <= ("x" total)
+    }
+    function lens_header(line, n, skip,   colon, label, value, field, previous) {
+        if (n == (has_header ? 10 : 1)) {
+            # Blank lines here still open the report; a Lens: line after them is misplaced.
+            opening = (line ~ /^[ \t]*$/)
+            if (!skip && line ~ /^Lens:/) {
+                if (line !~ /^Lens: [a-z0-9][a-z0-9_.-]*$/) problem(n, "expected Lens: NAME")
+                else {
+                    lens_line = n
+                    lens = substr(line, 7)
+                    fit_header = 1
+                }
+            }
+            return
+        }
+        if (opening) {
+            if (!skip && line ~ /^Lens:/) problem(n, "put the opening Lens: header on line " (has_header ? 10 : 1))
+            if (line !~ /^[ \t]*$/) opening = 0
+        }
+        if (!fit_header) return
+        colon = index(line, ":")
+        label = (colon ? substr(line, 1, colon - 1) : "")
+        if (skip || (label != "Lens" && !(label in fit_rank))) {
+            fit_header = 0
+            return
+        }
+        if (label == "Lens") { problem(n, "give the lens header only one Lens: line"); return }
+
+        value = substr(line, colon + 2)
+        field = fit_rank[label]
+        previous = fit_seen[label]++
+        if (field <= 3 && previous) problem(n, "give the lens header only one " label ": line")
+        else if (substr(line, colon + 1, 1) != " " ||
+                 (field == 1 && value !~ /^(100|[1-9]?[0-9])%$/) ||
+                 (field == 2 && !valid_evidence(value)) ||
+                 (field == 3 && value !~ /^(0|[1-9][0-9]*)$/) ||
+                 (field >= 4 && value != "none" && value !~ /^[^[:space:][:cntrl:]][^[:cntrl:]]*:[1-9][0-9]*$/))
+            problem(n, "invalid " label ": value; see --help")
+        else if (field >= 4 && (fit_none[label] || (previous && value == "none")))
+            problem(n, "use either none or file:line entries for " label ":")
+        if (value == "none") fit_none[label] = 1
     }
     function finish_finding() {
         if (!start) return
@@ -303,6 +371,7 @@ REPORT_SCAFFOLD="$original" REPORT_COPY="$local_copy" awk -v mode="$mode" -v rig
             if (NR == 1) has_header = (original != "" || $0 == "# Review report")
             if (has_header && NR <= 9 && (original != "" ? $0 != stamp[NR] : !valid_header_line(NR, $0)))
                 header_problem(NR)
+            lens_header($0, NR, hidden)
             if (NR > 2) body(before, NR - 2, before_hidden)
         }
         before = last; before_hidden = last_hidden
@@ -327,6 +396,9 @@ REPORT_SCAFFOLD="$original" REPORT_COPY="$local_copy" awk -v mode="$mode" -v rig
         }
         if (original != "" || has_header)
             for (i = NR + 1; i <= 9; i++) header_problem(i)
+        if (lens == "spec-fit")
+            for (i = 1; i <= 5; i++)
+                if (!fit_seen[fit_labels[i]]) problem(lens_line, "spec-fit requires " fit_labels[i] ":")
         if (NR >= 2 && !verdict_line) body(before, NR - 1, before_hidden)
         if (NR >= 1 && !counts_line) body(last, NR, last_hidden)
         finish_finding()

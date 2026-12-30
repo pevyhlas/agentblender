@@ -16,21 +16,54 @@ get_repo_root() {
     fi
 }
 
+# Only the maintainer driver sources a command in the source checkout. Installed
+# scripts and child processes cannot inherit this call stack.
+kit_source_mode() {
+    [ "${dev_root:-}" = "$1" ] && [ "${#BASH_SOURCE[@]}" -ge 3 ] || return 1
+    local driver="${BASH_SOURCE[${#BASH_SOURCE[@]}-1]}"
+    # The driver starts at the root; close rechecks policy from inside history/log.
+    case "$driver" in /*) ;; *) driver="$1/$driver" ;; esac
+    [ "$driver" -ef "$1/scripts/maintainer/dev.sh" ]
+}
+
 # Stop a consumer-facing script run from the kit source (for example .product-kit/scripts/x.sh):
 # it resolves its root from its own location, so it would check or write the kit checkout
 # instead of the project. The installed copy lives in <project>/.prdkit/scripts/bash/.
 require_consumer_root() { # root script-name
-    [ -d "$1/.prdkit" ] && return 0
+    if kit_source_mode "$1"; then return 0; fi
+    if [ -d "$1/.prdkit" ] && [ ! "${BASH_SOURCE[0]}" -ef "$1/scripts/common.sh" ]; then return 0; fi
     echo "$2: resolved root $1 has no .prdkit/ (a kit-source run, or a project nested inside another Git repository); run the installed copy <project>/.prdkit/scripts/bash/$2 from a project whose Git root holds .prdkit/" >&2
     exit 2
 }
 
-# A change id is NNN-short-name: digits, a hyphen, then lowercase/digit words joined by
-# single hyphens. It never contains a slash, a dot segment or whitespace, so it is safe
-# to join into a path.
+# A numeric first segment of three or more digits always means a legacy
+# number, even when the last word looks like a code. Read every supported
+# code length independently of the current allocation setting.
 is_change_id() {
-    [[ "$1" =~ ^[0-9]{3,}-[a-z0-9]+(-[a-z0-9]+)*$ ]]
+    local LC_ALL=C code="${1##*-}"
+    [[ "$1" =~ ^[a-z0-9]+(-[a-z0-9]+)+$ ]] || return 1
+    [[ "${1%%-*}" =~ ^[0-9]{3,}$ ]] && return 0
+    [[ "$code" =~ ^[0-9a-hjkmnp-tv-z]{2,6}$ && "$code" =~ [0-9] && "$code" =~ [a-z] ]]
 }
+
+change_key() {
+    local LC_ALL=C key="$1"
+    is_change_id "$1" || return 1
+    if [[ "${1%%-*}" =~ ^[0-9]{3,}$ ]]; then key="${1%%-*}"; fi
+    printf '%s\n' "$key"
+}
+
+# Keep portable awk readers on the same contract (tests/fixtures/change-ids.tsv).
+# shellcheck disable=SC2034,SC2016 # embedded awk for spec and history readers
+CHANGE_ID_AWK='
+    function change_key(id,    part, n, code) {
+        if (id !~ /^[a-z0-9]+(-[a-z0-9]+)+$/) return ""
+        n = split(id, part, "-")
+        if (part[1] ~ /^[0-9][0-9][0-9]+$/) return part[1]
+        code = part[n]
+        if (length(code) > 6 || code ~ /[^0-9a-hjkmnp-tv-z]/ || code !~ /[0-9]/ || code !~ /[a-z]/) return ""
+        return id
+    }'
 
 # Byte checks must not use awk or shell strings: either can discard NUL.
 # Return 0 for NUL-free input, 1 for NUL, 2 for an unreadable input/check failure.

@@ -1,131 +1,131 @@
 # Product-Kit protocol
 
-The spec narrows the space of acceptable implementations where a wrong choice is expensive. It
-is not a program and never tries to be complete; code and tests are the exact implementation.
-Keep what explains the system; leave what explains the work to git, PRs and CI.
-
-For routine `specs/` context, read through
-`bash .prdkit/scripts/bash/read-spec.sh specs/<file>.md` (spec.md, Generated tracking navigation).
-It preserves source IDs and line numbers while omitting only validated generated navigation.
-Use `--index` to find headings and `--section '<heading-or-id>'` to read just one section.
-Use raw source/Git diffs for review, integrity, link maintenance and exact-revision evidence.
+Work toward the requested outcome. The spec rules out expensive wrong choices;
+code and tests define exact behavior. Go directly to the requested operation;
+use the [index](README.md) only if the route is unclear. Use helpers for facts.
+Judge intent, conflicts and evidence yourself.
 
 ## Authority
 
-Humans own product intent and consequential choices. Read project instructions and
-`.prdkit/memory/constitution.md` first; harness and user instructions keep their authority. A
-generated plan never grants permission to commit, push, merge, publish, spend or deploy: use
-explicit user authorization or the constitution's action policy, resolved per action, with the
-source and scope of each hold. Record an owner's stop as a HOLD in `specs/records.md` with their
-verbatim words, source, date and stated scope; ask the owner before applying a narrower or wider
-reading. Its `until=` is a reminder: the hold stands until its issuer explicitly names and lifts it.
-Missing authority is not approval; standing authorization need not be repeated.
+Read project instructions and `.prdkit/memory/constitution.md` first. If it has
+`## Binding policies`, run `bash .prdkit/scripts/bash/check-adoption.sh --binding-policies`
+in the working checkout. On success read **every** listed file in order before acting.
+They have the same authority as the constitution. Ordinary links do not. If verification
+fails or rules conflict, report the gap and stop affected work for the owner. Never
+infer permission from a proposed change, a digest or a missing rule.
+A [shadow reading map](review.md#review-evidence) never waives a read. Respect
+harness and user instructions. A generated plan never grants permission to commit,
+push, merge, publish, spend or deploy. Resolve each action against explicit user
+authorization or standing policy and applicable holds. Don't ask again for granted
+authority or infer it from silence.
 
-For a long HOLD or WAIVER quote, copy `.prdkit/templates/authority-template.md` to
-`specs/authority.md` if needed. Put the verbatim quote, source and date under a unique heading
-such as `## H-07`. Run `bash .prdkit/scripts/bash/authority-ref.sh H-07` and paste its
-`ref=specs/authority.md#H-07@<digest>` as the entire reason after ` — ` in the row. Keep the
-full scope and all operative fields, including `until=` or `check=`/`expires=`, in the row.
-Short inline reasons still work. A waiver renewal needs a new row from the owner; if the quote
-changes, give it a new entry and digest instead of rewriting the old evidence.
+Only a human extends or grants: the intent owner, or a human the owner names.
+This includes scope, investment, limits and further attempts. Owner words relayed
+verbatim through another session or tool, with date and source, are owner direction:
+record and act on them. An agent's paraphrase, summary or allocation is information.
 
-The digest is the first 12 lowercase hex digits of SHA-256. It covers the original bytes from
-the anchor heading through the line before the next heading at the same or a higher level
-(or EOF), with trailing LF bytes normalized to exactly one LF. Only ATX (`#`–`######`)
-headings outside comments and fences count; match the case-sensitive heading ID, not a rendered
-slug. Use LF text. Status and doctor reject broken references; reconcile the original owner
-evidence rather than refreshing a digest to silence a mismatch. A failed check never lifts a hold.
+Record a stop as a HOLD in `specs/records.md` with the owner's exact words,
+source, date and stated scope. Clarify before changing scope. `until=` reminds;
+only the issuer can explicitly name and lift the hold. When asked to update a
+held record, write `BLOCKED` and the hold ID in State with who can lift it.
+Limit other State notes to read-only observations and attempt classification.
+Preserve held Tasks, Acceptance and evidence; reporting a hold is no rerun.
 
-While work is held, put read-only observations and attempt classification in State. Leave held
-Tasks, Acceptance and original evidence unchanged until authorized; reporting a hold is not a rerun
-or a new result for its acceptance item.
-
-Only a human extends or grants: the intent owner, or a human the owner names. That covers more
-attempts or fix rounds, lifting holds, and changes to scope, investment or limits. An agent never
-grants these to itself or another agent, whatever its role. Owner words relayed verbatim through
-another session or tool, with date and source, are owner direction: record and act on them
-without asking again. An agent's paraphrase, summary or allocation is information.
+For long HOLD or WAIVER quotes use `.prdkit/templates/authority-template.md`
+and a unique heading in `specs/authority.md`. Paste the output of
+`bash .prdkit/scripts/bash/authority-ref.sh H-07` as the entire reason after
+` — `, keeping scope and operative fields (`until=` or `check=`/`expires=`) in
+the row. Use a new entry for changed words and a new owner row for renewal.
+Reconcile broken references against original evidence; never refresh a digest
+just to pass. Failure never lifts a hold.
 
 ## Asking
 
-A clear request needs no re-approval; an uncertain suggestion is not an execution request. Ask
-only when an interpretation materially changes scope, behavior, investment or authority. Every
-question to the owner carries a recommendation; when the choice is reversible, state the default
-you will apply if no answer arrives and continue other work. A one-way door ([spec.md](spec.md))
-waits for the answer. Pending owner direction and open questions go in `specs/inbox.md`
-([inbox.md](inbox.md)), never only in harness memory or a session log. On an answer and on
-resume, apply [spec.md](spec.md), Resolve owner answers, before asking it again.
+Act on clear requests. Explore tentative suggestions without implementing them.
+Ask when interpretation materially affects behavior, scope, investment or authority.
+Every question to the owner carries a recommendation. For reversible choices
+state the default you will apply if no answer arrives. A one-way door waits
+for an answer. Continue independent work. Keep pending direction and questions
+in `specs/inbox.md`, never only in harness memory or a session log. On reply
+and resume [resolve answers](inbox.md) before asking again. Respect read-only requests.
+
+## Results
+
+Answer first in plain language with titles alongside IDs. Give COMPLETE, READY,
+NEEDS_DECISION or BLOCKED, why, evidence links and the next action. READY means
+eligible. Continue authorized work until a decision, hold, gate, stall or missing
+authority intervenes. Merged, live (deployed) and validated (owner or user outcome)
+are distinct claims. Never invent usage, approval or results.
 
 ## Where things live
 
-| What | File |
-|------|------|
-| The spec: current product (L0), architecture and optional UI design (L1), parts (L2) | `specs/`, per [spec.md](spec.md), Layout |
-| Facts observed about the outside world | `specs/observed.md` (`observed-template.md`), or `specs/observed/<area>.md` once split |
-| Pending owner direction and open questions only | `specs/inbox.md` (`inbox-template.md`) |
-| Holds, waivers, attestations, deployments | `specs/records.md` (`records-template.md`); long authority quotes in `specs/authority.md` on demand |
-| Open change (deleted when it closes) | `specs/changes/<id>.md` |
-| Optional execution scratch (never the sole handover) | gitignored `.prdkit/cache/implementation/<id>.md`; useful context on the same PR |
-| History (tracked, never cited by the spec) | `.prdkit/history/log/<id>.md` per close, folded into `log.md`; `archive.md` indexes older closes and lessons |
-
-Templates are in `.prdkit/templates/`. Raw evidence never lives in `specs/`: diffs, results,
-logs and captures stay in CI, the PR or the gitignored `.prdkit/cache/evidence/`, linked by URL
-or path. Every claim says whether it is observed, decided, assumed or proposed.
+- Current intent in `specs/` ([layout](spec.md#layout)); outside observations
+  in `specs/observed.md` or `specs/observed/<area>.md` (`observed-template.md`).
+  Label observations, decisions, assumptions and proposals. `specs/records.md`
+  (`records-template.md`) includes attestations and deployments.
+- Open `specs/changes/<id>.md` holds acceptance and State. Closing replaces it
+  with `.prdkit/history/log/<id>.md`, later folded into `log.md`. Never cite
+  history from the spec. Read `.prdkit/history/archive.md` only on demand for
+  history or before retrying a direction.
+- Raw evidence never lives in `specs/`: link CI, PR or `.prdkit/cache/evidence/`.
+  Optional `.prdkit/cache/implementation/<id>.md` is scratch, never the sole handoff.
+  Keep agent context files for stable orientation. Templates: `.prdkit/templates/`.
 
 ## Context order
 
-1. The request and the open change it belongs to ([change.md](change.md)), plus its parent's
-   outcome checkpoint: original goal, intended architecture, critical path, lane purposes and limits.
-2. The constitution, then `product.md` and `architecture.md` in full; read `specs/design.md`
-   when present and relevant.
-3. The part files the change touches, and parts across a touched interface.
-4. Their code and tests, and a `legacy` document only when a part links it. `.prdkit/history/archive.md`
-   only on demand: a history question, or before re-trying a direction.
+Reuse complete, current playbooks already in context here. Still refresh live inputs.
+Before following a native `product-kit-resume`, run
+`cmp -s "$skill" .prdkit/workflows/resume.md` with the actual loaded file's path.
+Only exit 0 for a fresh, complete load from that unchanged file saves a second read.
+Otherwise ignore the copy and read the installed operation; stop if unavailable.
+Recheck in each checkout.
 
-Read a document over 32 KB by section. Agent context files (`CLAUDE.md`, `AGENTS.md`) load on
-every turn: they hold stable orientation and pointers, never change narrative or evidence.
+For changes, start with the request, open record and parent outcome.
+Use [resume](resume.md) to recover existing work and check the delivery checkout.
+Read product and architecture summaries in full, relevant design and parts on
+both sides of touched interfaces, then code and tests. Read legacy material only
+when linked by a part. Build for the current lifecycle stage; later stages need
+owner direction. For questions read only what bears on the answer.
 
-On compaction or handover, preserve that checkpoint with its source revision, latest evidenced
-advance, cumulative no-progress count, consumed allocation, holds and next-task rationale. Its
-count and limit lines each hold a bare integer (the count may be `unknown`) that status parses; a
-note there invalidates the checkpoint, so reasons and child references go in Progress, Selection
-or the PR. Reload
-the actual parent/PR and owner direction on resume; a summary's local task queue never replaces
-the original outcome or grants a new allocation. Missing/stale checkpoint data requires
-reconciliation, not an inferred zero count or restarted timebox.
+Use `bash .prdkit/scripts/bash/read-spec.sh specs/<file>.md` for routine reads.
+Use `--index` and `--section '<heading-or-id>'` for large files (over 32 KB).
+Use raw source and Git diffs for review, integrity, links and exact evidence.
+
+On handoff or compaction keep authority sources, scope, holds and the parent
+[checkpoint](planning.md#protect-the-outcome): revision, goal, architecture,
+critical path, lanes, allocation used, last evidenced advance, no-progress count
+and next-task rationale. Keep counts and limits bare integers (`unknown` allowed
+for the count); put explanations in Progress, Selection or the PR. Reload the
+parent, PR and owner direction on resume. Reconcile stale or missing data;
+a summary cannot replace the goal, reset a count or restart a timebox.
 
 ## Attempts and stalls
 
-Fix routine path, invocation and local setup errors and continue; that is no fix round and grants
-no installation, shared-host change, destructive cleanup or retry of an ambiguous external effect.
+Correct routine invocation, path or setup mistakes and continue. These consume
+no fix round and grant no install, shared-host change, destructive cleanup or
+retry of an ambiguous external effect.
 
-Count attempts per acceptance item and per blocker (an outcome that keeps failing: a live check,
-an integration, a deploy) in the change's State, across tasks, PRs and sessions. The initial baseline
-run before any corrective change is retained evidence, not a repair attempt. Never relabel a retry
-as a fresh baseline to reset the budget. Each real run of
-that outcome after a change meant to fix it is an attempt; a merged PR whose own checks pass while
-the outcome still fails is an attempt, not progress. Review allows at most three fix rounds after
-the initial failing review. After three attempts, or two that produced no new information, stop
-that line of work and write an alternatives note in the change: what was learned, what is still
-unknown, and at least two alternatives, one managed or off-the-shelf and one relaxing or dropping
-what forces the work. Report NEEDS_DECISION through the inbox and continue other work. Only the
-owner grants further attempts, with a stated limit; a reset or a new task name does not.
+Count attempts per acceptance item and per blocker in State across tasks, PRs
+and sessions. Preserve the initial pre-fix baseline separately. Each real run
+after a corrective change counts; a merged PR whose own checks pass while the
+outcome still fails counts too. Review allows at most three fix rounds after
+the initial failure. Carry open attempts, limits and holds into the PR and follow-up.
 
-When a PR closes, retain unresolved outcome attempts, limits and holds on its PR/follow-up. A new
-fix change inherits them; deleting an execution record does not reset a failing product outcome.
-
-Successful changes can also stall a programme without a failed check. Apply the outcome-progress
-reassessment in [implementation.md](implementation.md) across child PRs and sessions. Keep its
-no-progress count separate from substantive repair attempts; a green child does not prove that
-the critical path moved. Readiness/correctness review and next-work priority answer different questions.
+After three attempts or two without new information, stop that line. In the
+change record write an alternatives note: knowns, unknowns, a managed or
+off-the-shelf option and one that relaxes or drops the forcing requirement.
+In `specs/inbox.md` label the [escalation](inbox.md#item-contract)
+`NEEDS_DECISION` and link to the note. Only the owner grants further attempts,
+with a stated limit.
+Separately, [reassess programme progress](implementation.md) across green child
+PRs too. Passing checks alone doesn't advance the critical path.
 
 ## External systems
 
-Before code depends on an external system's data shape (an API response, a credential or config
-file, a tool's output), capture a secret-safe sample or cite the upstream contract, and record it
-in `specs/observed.md`. Readers accept unknown fields unless that contract forbids them. A check
-that redacts errors keeps a debug path showing structure without secrets: keys, types, error
-class, upstream message. Never discard an external tool's stderr.
+Before depending on an external data shape, capture a secret-safe sample or cite
+the upstream contract in `specs/observed.md`. Readers accept unknown fields
+unless forbidden by contract. Keep a safe debug path (keys, types, error class,
+upstream message). Never discard an external tool's stderr.
 
 ## Review tiers
 
@@ -136,15 +136,7 @@ class, upstream message. Never discard an external tool's stderr.
 | T2 | several parts, an interface, security or data | 1 per applicable concern |
 | T3 | L0 edit or L1 one-way door | design review plus the owner |
 
-The constitution may require more. A branch may raise its tier, never lower it; an L0 edit
-makes it T3. T0 holds only for paths the `review-t0-paths` setting lists. Rigor, the reviewer registry and that setting are
-read from the trusted integration branch, so a change to them applies only after it merges. Review, merge and closing follow [review.md](review.md).
-
-## Results
-
-Each operation ends with COMPLETE, READY, NEEDS_DECISION or BLOCKED, the reason, evidence links
-and the next action; READY is eligibility, not authorization. For the owner, answer first, in
-plain language, with the title next to every ID. Merged, live (deployed) and validated (owner or
-user outcome) are distinct claims. Never invent usage, approvals or test results. Continue ready
-work without asking at every step; stop at scope decisions, holds, owner gates, a stall or an
-action needing authority. A handover keeps the authority source, scope and holds.
+Use committed integration policy for Rigor and allowed `review-t0-paths`.
+GitHub reads the reviewer registry from trusted policy. The constitution can
+require more. In either mode a branch can raise its tier, never lower it.
+Follow [review](review.md) for review, integration and closing.

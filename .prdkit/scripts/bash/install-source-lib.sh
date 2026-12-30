@@ -132,13 +132,33 @@ install_resolve_path() { # root revision-or-empty path scratch
     printf '%s\n' "$dir"
 }
 
+install_source_mapping() { # committed ls-tree listing, harnesses, options, host, mapping file, merge-mode
+    local entry src count checked=0
+    verify_lf_file "$1" || { echo 'Incomplete pinned source tree: expected non-empty LF-terminated records'; return 1; }
+    count="$(wc -l < "$1")" || { echo 'Cannot count pinned source tree records'; return 1; }
+    : > "$5" || { echo 'Unable to build installation mapping'; return 1; }
+    while IFS=$'\t' read -r entry src; do
+        checked=$((checked + 1))
+        if [ -z "$entry" ] || [ -z "$src" ]; then echo 'Malformed pinned source tree entry'; return 1; fi
+        # Only flat kit directories are installable. Quoted/unusual Git paths are never operands.
+        [[ "$src" =~ ^(commands|scripts|templates|workflows)/[A-Za-z0-9_][A-Za-z0-9_.-]*$ ]] || continue
+        install_file_targets "$src" "$2" "$3" "$4" "$entry"$'\t'"$src"$'\t' "${6:-queue}" >> "$5" ||
+            { echo "Unable to build installation mapping: $src"; return 1; }
+    done < "$1"
+    [ "$count" -eq "$checked" ] ||
+        { echo "Incomplete pinned source tree: expected $count lines, checked $checked"; return 1; }
+}
+
 install_source_verify() { # consumer-root consumer-revision-or-empty scratch
     local root="$1" head="$2" work="$3" source pin restriction manifest_hash repo entry
-    local version manifest_version harnesses selection options mode src dest oid smode expected actual line hash path n parent count checked
+    local version manifest_version harnesses options host spec_root mode src dest oid smode expected actual line hash path n parent count checked
     # Public result fields are consumed by check-adoption.sh, not this library.
     # shellcheck disable=SC2034
     INSTALL_SOURCE_REVISION=''
     INSTALL_CONSUMER_REVISION=''
+    INSTALL_SOURCE_HOST=''
+    INSTALL_SOURCE_HARNESSES=''
+    INSTALL_SOURCE_MODE=''
     # Refuse partial-clone reads on Git versions that cannot suppress lazy fetching.
     spec_objects_local "$root" || { echo 'Source proof unavailable: consumer Git cannot guarantee local-only object reads'; return; }
     INSTALL_CONSUMER_REVISION="$(install_object_git -C "$root" rev-parse --verify "${head:-HEAD}^{commit}" 2>/dev/null)" ||
@@ -180,6 +200,8 @@ install_source_verify() { # consumer-root consumer-revision-or-empty scratch
         echo 'Source proof unavailable: missing install manifest'; return
     fi
     verify_lf_file "$work/manifest" || { echo 'Invalid or unreadable adoption manifest: expected non-empty LF-terminated text'; return; }
+    host="$(install_manifest_host "$work/manifest" 2>&1)" || { printf '%s\n' "$host"; return; }
+    spec_root="$(install_manifest_spec_root "$work/manifest" "$host" 2>&1)" || { printf '%s\n' "$spec_root"; return; }
     restriction="$(install_config_value "$work/config" adoption-manifest-sha256)" ||
         { echo 'Ambiguous adoption-manifest-sha256 restriction'; return; }
     manifest_hash="$(install_hash_stream < "$work/manifest")" || return 1
@@ -197,6 +219,19 @@ install_source_verify() { # consumer-root consumer-revision-or-empty scratch
         { echo "Source proof unavailable: missing source commit $pin (no fetch performed)"; return; }
     install_object_git -C "$repo" ls-tree -r "$pin" > "$work/source-tree" 2>/dev/null ||
         { echo 'Source proof unavailable: missing source tree objects'; return; }
+    if [ "$host" = none ] && ! LC_ALL=C awk -F '\t' '
+        $2 == "scripts/manifest-host-lib.sh" && $1 ~ /^100(644|755) blob / { found=1 }
+        END { exit !found }' "$work/source-tree"; then
+        echo 'Pinned source does not support host: none'; return
+    fi
+    if [ -n "$spec_root" ] && ! LC_ALL=C awk -F '\t' '
+        $1 ~ /^100(644|755) blob / {
+            if ($2 == "scripts/spec_topology.py") topology=1
+            if ($2 == "scripts/multi_repo_github.py") adapter=1
+        }
+        END { exit !(topology && adapter) }' "$work/source-tree"; then
+        echo 'Pinned source does not support spec-root'; return
+    fi
     install_object_git -C "$repo" cat-file blob "$pin:VERSION" > "$work/version" 2>/dev/null ||
         { echo 'Source proof unavailable: missing source VERSION object'; return; }
     verify_lf_file "$work/version" || { echo 'Invalid pinned source VERSION'; return; }
@@ -205,15 +240,8 @@ install_source_verify() { # consumer-root consumer-revision-or-empty scratch
         { echo 'Manifest must record exactly one readable version'; return; }
     [ -n "$version" ] && [ "$manifest_version" = "$version" ] ||
         echo "Manifest version does not match pinned source $version"
-    harnesses="$(install_manifest_value "$work/manifest" harnesses)" ||
-        { echo 'Manifest must record exactly one harness selection'; return; }
-    selection=''
-    for path in $harnesses; do
-        case "$path" in claude|opencode|codex|agents) ;; *) echo "Unknown manifest harness: $path"; return ;; esac
-        selection="${selection:+$selection }$path"
-    done
-    [ -n "$selection" ] || { echo 'Manifest must select a harness'; return; }
-    harnesses="$selection"
+    harnesses="$(install_manifest_harnesses "$work/manifest")" ||
+        { echo 'Manifest harnesses value is not a list of supported harness names'; return; }
     case " $harnesses " in *' codex '*) case " $harnesses " in *' agents '*) ;; *)
         echo 'Codex selection must include agents'; return ;; esac ;; esac
     options="$(install_manifest_value "$work/manifest" options)" ||
@@ -258,20 +286,19 @@ install_source_verify() { # consumer-root consumer-revision-or-empty scratch
     mode="$(install_manifest_value "$work/manifest" mode)" ||
         { echo 'Manifest must record exactly one command mode'; return; }
     case "$mode" in copy|symlink) ;; *) echo "Unknown manifest command mode: $mode"; return ;; esac
-    verify_lf_file "$work/source-tree" || { echo 'Incomplete pinned source tree: expected non-empty LF-terminated records'; return; }
-    count="$(wc -l < "$work/source-tree")" || return 1
-    checked=0
-    : > "$work/mapping" || { echo 'Unable to build installation mapping'; return; }
-    while IFS=$'\t' read -r entry src; do
-        checked=$((checked + 1))
-        if [ -z "$entry" ] || [ -z "$src" ]; then echo 'Malformed pinned source tree entry'; continue; fi
-        # Only flat kit directories are installable. Quoted/unusual Git paths are never operands.
-        [[ "$src" =~ ^(commands|scripts|templates|workflows)/[A-Za-z0-9_][A-Za-z0-9_.-]*$ ]] || continue
-        install_file_targets "$src" "$harnesses" "$options" "$entry"$'\t'"$src"$'\t' >> "$work/mapping" || {
-            echo "Unable to build installation mapping: $src"; return
-        }
-    done < "$work/source-tree"
-    [ "$count" -eq "$checked" ] || { echo "Incomplete pinned source tree: expected $count lines, checked $checked"; return; }
+    # shellcheck disable=SC2034
+    INSTALL_SOURCE_HOST="$host" INSTALL_SOURCE_HARNESSES="$harnesses" INSTALL_SOURCE_MODE="$mode"
+    local merge_mode=queue
+    if [ "$host" = github ]; then
+        merge_mode="$(install_merge_mode "$work/config")" || { echo 'Invalid merge-mode: expected direct or queue'; return; }
+        if [ "$merge_mode" = direct ]; then
+            if ! install_object_git -C "$repo" cat-file blob "$pin:scripts/install-lib.sh" > "$work/installer" 2>/dev/null ||
+                ! grep '^install_merge_mode()' "$work/installer" >/dev/null; then
+                echo 'Pinned source does not support direct-only installation'; return
+            fi
+        fi
+    fi
+    install_source_mapping "$work/source-tree" "$harnesses" "$options" "$host" "$work/mapping" "$merge_mode" || return 1
     verify_lf_file "$work/mapping" || { echo 'Pinned source provides no complete installation mapping'; return; }
     count="$(wc -l < "$work/mapping")" || return 1
     checked=0
@@ -332,7 +359,7 @@ install_source_verify() { # consumer-root consumer-revision-or-empty scratch
     checked=0
     while IFS= read -r line; do
         checked=$((checked + 1))
-        case "$line" in version:*|harnesses:*|mode:*|options:*|agents-section:*|'') continue ;; esac
+        case "$line" in version:*|harnesses:*|mode:*|options:*|host:*|spec-root:*|agents-section:*|'') continue ;; esac
         hash="${line%%  *}"; path="${line#*  }"
         if ! [[ "$hash" =~ ^[0-9a-f]{64}$ ]] ||
             ! [[ "$path" =~ ^(\.prdkit/(scripts/bash|workflows|templates|memory)|\.(claude|opencode)/commands)/[A-Za-z0-9_][A-Za-z0-9_.-]*$ ]]; then
