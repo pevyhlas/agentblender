@@ -39,7 +39,7 @@ public static partial class RecipeStudy
             throw Invalid($"{owner}.{name}: expected 1..32 named entries");
     }
 
-    private static void Validate(Composition scene)
+    private static void ValidateTables(Composition scene)
     {
         Names(scene.Geometry, "geometry");
         Names(scene.Materials, "materials");
@@ -57,10 +57,10 @@ public static partial class RecipeStudy
         foreach (var (name, paint) in scene.Materials)
         {
             Vector(paint.Color, name, 0, 1);
-            if (paint.Metallic is < 0 or > 1 || paint.Roughness is < 0 or > 1)
+            if (!double.IsFinite(paint.Metallic) || !double.IsFinite(paint.Roughness) ||
+                paint.Metallic is < 0 or > 1 || paint.Roughness is < 0 or > 1)
                 throw Invalid($"{name}: metallic and roughness must be in [0,1]");
         }
-        Resolve(scene, []);
     }
 
     private static JsonArray Resolve(Composition scene, PartEdit[] changes, string context = "scene")

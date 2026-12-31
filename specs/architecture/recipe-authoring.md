@@ -6,13 +6,12 @@
 places them by translation. The host validates even unused definitions in the
 merged material and geometry environment. Local placement chains cannot leave
 the assembly. Edits to `instance.part` replace local fields before translation.
-The host emits at most 32 ordinary resolved parts. The full request binds the
-choice; only effective row inputs reach the draft cache and frozen operation.
 
 R-14: `library` v1 is project data. The CLI attaches a local file as inline
 request data before transport. P1 validates the union of named tables, rejects
 shadowing and resolves studios and effective edits before reporting library
-impact. Full definitions bind selection, including unused entries. P4 sees
+impact. Normalized authoring inputs bind selection, including unused definitions
+and excluding `reuse`, `dryRun`, `select` and `expected`. P4 sees
 resolved inputs only; a material change can invalidate selection while leaving
 an unrelated local CPU draft reusable. See the [worked example](../../docs/agent-guide.md#shared-appearance-library).
 

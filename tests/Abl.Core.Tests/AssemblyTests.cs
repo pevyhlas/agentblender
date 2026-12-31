@@ -25,11 +25,12 @@ public class AssemblyTests
         Assert.Equal([0, 1], both.Impact![prefix + "at"]);
         Assert.Equal([0, 1], both.Impact["materials.glass"]);
         request.Variants[0] = new("low", Edits: [new("top.lamp", At: [0, 0, .45]), new("bottom.lamp", At: [0, 0, .45])]);
-        Assert.Equal([1], RecipeStudy.Plan(request).Impact![prefix + "at"]);
+        var beforeUnused = RecipeStudy.Plan(request);
+        Assert.Equal([1], beforeUnused.Impact![prefix + "at"]);
         request.Library!.Assemblies!["unused"] = request.Library.Assemblies["beacon"];
         var unused = RecipeStudy.Plan(request);
         Assert.Empty(unused.Impact!["assemblies.unused"]);
-        Assert.Throws<AblException>(() => RecipeStudy.Plan(request with { Expected = both.Revision, Select = "signal.low" }));
+        Assert.Throws<AblException>(() => RecipeStudy.Plan(request with { Expected = beforeUnused.Revision, Select = "signal.low" }));
         request.Library.Assemblies["unused"] = new(new() { ["x"] = new("missing", "glass", [0, 0, 0]) });
         Assert.Throws<AblException>(() => RecipeStudy.Plan(request));
     }
@@ -51,6 +52,8 @@ public class AssemblyTests
     }
 
     [Theory]
+    [InlineData("[1,1,0.2]", "[1,1,1e400]")]
+    [InlineData("[0.02,0.6,0.5]", "[1e400,0.6,0.5]")]
     [InlineData("\"relativeTo\":\"foot\"", "\"relativeTo\":\"lamp\"")]
     [InlineData("\"relativeTo\":\"foot\"", "\"relativeTo\":\"top.foot\"")]
     [InlineData("\"relativeTo\":\"foot\"", "\"group\":\"outside\"")]
