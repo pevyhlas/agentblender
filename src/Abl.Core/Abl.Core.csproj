@@ -5,6 +5,7 @@
   </PropertyGroup>
   <ItemGroup>
     <EmbeddedResource Include="../../worker/recipes/examples/composition.py" LogicalName="Recipe.composition.py" />
+    <EmbeddedResource Include="../../worker/recipes/examples/shot_camera.py" LogicalName="Recipe.shot_camera.py" />
     <PackageReference Include="Microsoft.Extensions.Logging.Abstractions" />
     <InternalsVisibleTo Include="Abl.Core.Tests" />
     <EmbeddedResource Include="../../worker/recipes/relief.py;../../worker/recipes/presets.py;../../worker/recipes/studio.py;../../worker/recipes/examples/tile.py;../../worker/recipes/examples/study_evidence.py"

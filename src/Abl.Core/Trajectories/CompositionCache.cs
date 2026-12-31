@@ -12,14 +12,14 @@ internal sealed class CompositionCache
     private readonly Dictionary<string, byte[]> _frames = [];
     private readonly Queue<string> _order = [];
 
-    internal static string? Key(WorkerHandle worker, RenderPlan plan, JsonObject parameters)
+    internal static string? Key(WorkerHandle worker, RenderPlan plan, string source, JsonObject parameters)
     {
         if (string.IsNullOrEmpty(worker.BlenderBuildHash) || string.IsNullOrEmpty(worker.WorkerSourceSha256) ||
             string.IsNullOrEmpty(worker.BlenderVersion)) return null;
         var identity = JsonSerializer.SerializeToUtf8Bytes(new
         {
             worker.BlenderBuildHash, worker.WorkerSourceSha256, worker.BlenderVersion,
-            RecipeStudy.CompositionSource, plan.Width, plan.Height, plan.Seed, plan.Samples, parameters
+            source, plan.Width, plan.Height, plan.Seed, plan.Samples, parameters
         });
         return Convert.ToHexStringLower(SHA256.HashData(identity));
     }

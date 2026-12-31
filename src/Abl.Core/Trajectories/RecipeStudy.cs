@@ -18,8 +18,10 @@ public sealed record StudyRequest(string Study, string Recipe, string Style, Stu
     StudyRender Render, string? Select = null, string? Expected = null, bool DryRun = false, int Version = 1,
     Composition? Scene = null, bool Reuse = false,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] AppearanceLibrary? Library = null,
-    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] bool Review = false);
-public sealed record StudyRow(string Target, int Row, int Column, StudyVariant Settings, string[] Deviations);
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] bool Review = false,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] CameraShot? Shot = null);
+public sealed record StudyRow(string Target, int Row, int Column, StudyVariant Settings, string[] Deviations,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] CameraSample? Camera = null);
 public sealed record StudyProgress(string[] Completed, string Artifact, string? LastCheckpoint, string Output);
 public sealed record StudyResult(string Revision, string RecipeVersion, StudyRender Render, StudyRow[] Index,
     string? Selection, string? Artifact = null, string? Checkpoint = null, BatchResult? Batch = null,
@@ -87,12 +89,15 @@ public static partial class RecipeStudy
         try
         {
             var study = JsonSerializer.Deserialize<StudyRequest>(json, Strict) ?? throw Invalid("expected a study object");
-            if (study.Variants.Any(v => v?.Studio != null))
+            if (study.Shot != null || study.Variants.Any(v => v?.Studio != null))
             {
                 using var doc = JsonDocument.Parse(json);
                 var i = 0;
                 foreach (var row in doc.RootElement.GetProperty("variants").EnumerateArray())
                 {
+                    if (study.Shot != null && row.ValueKind == JsonValueKind.Object &&
+                        (row.TryGetProperty("view", out _) || row.TryGetProperty("studio", out _)))
+                        throw Invalid($"variants[{i}]: shot controls the camera; omit view and studio");
                     if (row.ValueKind == JsonValueKind.Object && row.TryGetProperty("studio", out var studio) &&
                         studio.ValueKind == JsonValueKind.String && (row.TryGetProperty("view", out _) || row.TryGetProperty("lighting", out _)))
                         throw Invalid($"variants[{i}]: use studio alone or view and lighting");
@@ -123,6 +128,7 @@ public static partial class RecipeStudy
         if (request.Version != 1 || request.Recipe != (request.Scene == null ? "relief" : "scene") ||
             request.Style != "inventory" || !Key().IsMatch(request.Study))
             throw Invalid("expected version 1, recipe relief or scene with scene data, style inventory and a simple study key");
+        request = ExpandShot(request, out var samples);
         var scene = Merge(request.Scene, request.Library);
         if (scene != null)
         {
@@ -164,13 +170,14 @@ public static partial class RecipeStudy
             if (request.Scene == null) v = v with { Profile = v.Profile ?? "rounded" };
             if (v.Profile is not (null or "rounded" or "cut" or "low")) throw Invalid($"variants[{i}].profile: rounded, cut or low");
             List<string> deviations = [];
-            if (v.View != "icon") deviations.Add("view");
+            if (v.View != "icon" || samples != null) deviations.Add("view");
             if (v.Lighting != "soft") deviations.Add("lighting");
             if (v.Profile is not (null or "rounded")) deviations.Add("profile");
             if (v.Material == "plain") deviations.Add("material");
-            return new StudyRow($"{request.Study}.{v.Key}", i / 3, i % 3, v, [.. deviations]);
+            return new StudyRow($"{request.Study}.{v.Key}", i / 3, i % 3,
+                samples == null ? v : v with { View = "shot" }, [.. deviations], samples?[i]);
         }).ToArray();
-        var version = Digest(request.Scene == null ? Source : CompositionSource);
+        var version = Digest(RecipeSource(request));
         var bound = request with { Variants = index.Select(row => row.Settings).ToArray(), Select = null, Expected = null, DryRun = false, Reuse = false, Review = false };
         var revision = Digest(version + JsonSerializer.Serialize(bound, Strict));
         if (request.Select != null && !index.Any(row => row.Target == request.Select)) throw Invalid("unknown selection target");
@@ -180,6 +187,9 @@ public static partial class RecipeStudy
             Impact: request.Library == null ? null : Dependencies(request.Library, scene!, index),
             Review: request.Review ? StudyReview.Plan(request, revision) : null);
     }
+
+    private static string RecipeSource(StudyRequest request) =>
+        request.Shot != null ? CameraSource : request.Scene == null ? Source : CompositionSource;
 
     private static JsonObject Parameters(StudyRow row) => new()
     {
@@ -193,11 +203,18 @@ public static partial class RecipeStudy
         TrajectoryService trajectories, DeliveryService delivery, CancellationToken ct, Func<StudyProgress, Task>? progress = null)
     {
         var plan = Plan(request, out var scene);
-        JsonObject Bind(StudyRow item) => scene == null ? Parameters(item) : new()
+        JsonObject Bind(StudyRow item)
         {
-            ["view"] = item.Settings.View, ["lighting"] = item.Settings.Lighting,
-            ["parts"] = Resolve(scene, item.Settings.Edits ?? [])
-        };
+            if (scene == null) return Parameters(item);
+            JsonObject data = new()
+            {
+                ["view"] = item.Camera == null ? item.Settings.View : "study",
+                ["lighting"] = item.Settings.Lighting,
+                ["parts"] = Resolve(scene, item.Settings.Edits ?? [])
+            };
+            if (item.Camera != null) data["pose"] = JsonSerializer.SerializeToNode(item.Camera.Pose, Strict);
+            return data;
+        }
         if (output != null && (string.IsNullOrWhiteSpace(output) || plan.Selection == null))
             throw Invalid("out requires a selected study and a directory");
         if (request.DryRun) return plan;
@@ -212,7 +229,7 @@ public static partial class RecipeStudy
         {
             try
             {
-                var execution = await sessions.ExecAsync(session.Id, request.Scene == null ? Source : CompositionSource, Bind(row), ct);
+                var execution = await sessions.ExecAsync(session.Id, RecipeSource(request), Bind(row), ct);
                 plan = plan with { Checkpoint = execution.Checkpoint };
                 trajectories.Freeze(session.Id, name, null, null);
                 plan = plan with { Artifact = name };

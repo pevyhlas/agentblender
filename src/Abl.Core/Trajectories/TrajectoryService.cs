@@ -439,8 +439,9 @@ public sealed class TrajectoryService(
             var outPath = Path.Combine(outDir, $"v{i:D2}.png");
             var passesPath = plan.Passes ? Path.ChangeExtension(outPath, ".exr") : null;
             var cacheKey = reuseComposition && !remote && !plan.Passes && engine == "cycles_cpu" &&
-                artifact.Ops.Count == 1 && artifact.Ops[0].Script == RecipeStudy.CompositionSource
-                ? CompositionCache.Key(worker, plan, Merge(artifact.Ops[0].Params, paramTable[i])) : null;
+                artifact.Ops.Count == 1 && (artifact.Ops[0].Script == RecipeStudy.CompositionSource ||
+                artifact.Ops[0].Script == RecipeStudy.CameraSource)
+                ? CompositionCache.Key(worker, plan, artifact.Ops[0].Script, Merge(artifact.Ops[0].Params, paramTable[i])) : null;
             if (cacheKey != null && _drafts.Get(cacheKey) is { } bytes)
             {
                 await File.WriteAllBytesAsync(outPath, bytes, ct).ConfigureAwait(false);
