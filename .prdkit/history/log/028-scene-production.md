@@ -1,0 +1,1 @@
+- 2026-12-31 028-scene-production: Compose named scenes — R-14 — CPU draft reuse and fresh replay verified; GPU open — PR #31
