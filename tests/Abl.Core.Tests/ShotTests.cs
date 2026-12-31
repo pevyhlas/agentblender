@@ -25,6 +25,17 @@ public sealed class ShotTests
     }
 
     [Fact]
+    public void PlansGiveExactTimesButNoPrematureImagePins()
+    {
+        var plan = RecipeStudy.Plan(_request with { Review = true });
+        Assert.Equal(30, plan.Review!.Fps);
+        Assert.Null(plan.Review.Sequence);
+        Assert.Empty(plan.Review.Captures);
+        Assert.Equal(["arc_f00", "arc_f01"], plan.Review.Subjects["beacon"].States);
+        Assert.Equal(1, plan.Index[1].Camera!.Frame);
+    }
+
+    [Fact]
     public void RefuseAmbiguousOrUnboundedShots()
     {
         void Invalid(CameraShot shot) => Assert.Throws<AblException>(() => RecipeStudy.Plan(_request with { Shot = shot }));

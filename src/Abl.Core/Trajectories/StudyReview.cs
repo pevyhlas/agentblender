@@ -1,15 +1,20 @@
 using Abl.Core.Delivery;
+using System.Globalization;
+using System.Text.Json.Serialization;
 
 namespace Abl.Core.Trajectories;
 
 public sealed record ReviewSize(int Width, int Height);
 public sealed record ReviewSubject(Dictionary<string, ReviewSize> Sizes, string[] Themes, string[] States);
 public sealed record ReviewPin(string File, string Sha256);
+public sealed record ReviewSequence(string Key, int Length, Dictionary<string, ReviewPin> Frames);
 
 /// <summary>Portable, case-sensitive study evidence. Only the receiver can attest decoded samples.</summary>
 public sealed record StudyReview(int Version, string Revision, string Kind, string? Selection,
     Dictionary<string, ReviewSubject> Subjects, Dictionary<string, ReviewPin> Captures,
-    Dictionary<string, string>? OriginalSha256 = null, string? RecipeSnapshotSha256 = null)
+    Dictionary<string, string>? OriginalSha256 = null, string? RecipeSnapshotSha256 = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] int? Fps = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] ReviewSequence? Sequence = null)
 {
     internal static StudyReview Plan(StudyRequest request, string revision)
     {
@@ -17,7 +22,8 @@ public sealed record StudyReview(int Version, string Revision, string Kind, stri
         var states = request.Variants.Where(v => request.Select == null || request.Select == $"{request.Study}.{v.Key}")
             .Select(v => v.Key).ToArray();
         var sizes = new Dictionary<string, ReviewSize> { [FormattableString.Invariant($"p{side}")] = new(side, side) };
-        return new(1, revision, "plan", request.Select, new() { [request.Study] = new(sizes, [request.Style], states) }, []);
+        return new(1, revision, "plan", request.Select, new() { [request.Study] = new(sizes, [request.Style], states) }, [],
+            Fps: request.Shot?.Fps);
     }
 
     private (string Target, ReviewSize Size) Row(int i)
@@ -75,7 +81,9 @@ public sealed record StudyReview(int Version, string Revision, string Kind, stri
             }
             ct.ThrowIfCancellationRequested();
             Directory.Move(stage, destination);
-            return this with { Kind = "drafts", Captures = pins, OriginalSha256 = originals };
+            var sequence = Fps == null ? null : new ReviewSequence(Subjects.Single().Key, pins.Count,
+                Enumerable.Range(0, pins.Count).ToDictionary(i => i.ToString(CultureInfo.InvariantCulture), i => pins[Row(i).Target]));
+            return this with { Kind = "drafts", Captures = pins, OriginalSha256 = originals, Sequence = sequence };
         }
         finally
         {
