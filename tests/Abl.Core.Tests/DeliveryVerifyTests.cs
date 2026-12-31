@@ -18,6 +18,13 @@ public sealed class DeliveryVerifyTests : IDisposable
         var directory = WriteGeneration();
         var result = DeliveryPayload.Verify(directory);
         Assert.True(result.Pass, string.Join(";", result.Problems));
+        var link = Assert.IsType<StillHandoff>(result.Handoff);
+        Assert.Equal("payload/artifact.json", link.Descriptor);
+        Assert.Equal("payload/still.png", link.File);
+        Assert.Equal((1, 1), (link.Width, link.Height));
+        Assert.Equal(AgdStillDescriptor.Hash(File.ReadAllBytes(Path.Combine(directory, link.File))), link.Sha256);
+        Assert.Equal(AgdStillDescriptor.Hash(File.ReadAllBytes(Path.Combine(directory, link.Descriptor))), link.DescriptorSha256);
+        Assert.Equal(AgdStillDescriptor.Hash(File.ReadAllBytes(Path.Combine(directory, "recipe-snapshot.json"))), link.RecipeSnapshotSha256);
         Assert.False(result.Admitted); Assert.False(result.ProvenanceVerified); Assert.False(result.PixelsDecoded); Assert.False(result.SourceReplayVerified);
         Assert.Equal("still.png", Assert.Single(DeliveryPayload.List(directory).Items).File);
     }
@@ -33,6 +40,7 @@ public sealed class DeliveryVerifyTests : IDisposable
         File.AppendAllText(Path.Combine(directory, relative), "tamper");
         var result = DeliveryPayload.Verify(directory);
         Assert.False(result.Pass); Assert.NotNull(result.Hint);
+        Assert.Null(result.Handoff);
         var before = DeliveryGenerationFixture.Observe(directory);
         var error = Assert.Throws<AblException>(() => DeliveryPayload.List(directory));
         Assert.Equal("bad_request", error.Kind);

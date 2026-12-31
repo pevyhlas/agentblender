@@ -84,15 +84,17 @@ public static class DaemonHost
             {
                 // Check the retained JSON element before typed binding erases repeated keys.
                 // Other tools retain their current binding and error contracts.
-                if (context.Params?.Name == "recipe_study" &&
+                if (context.Params?.Name is "recipe_study" or "project_check" &&
                     (context.Params.Arguments is not { } args || !args.ContainsKey("request") ||
+                     context.Params.Name == "project_check" && args.Count != 1 ||
                      args.Keys.Any(k => k is not ("request" or "out")) ||
                      args.TryGetValue("out", out var output) && output.ValueKind != System.Text.Json.JsonValueKind.String))
                 {
-                    var error = new AblException("bad_request", "expected request and optional out");
+                    var error = new AblException("bad_request", context.Params.Name == "project_check"
+                        ? "expected request only" : "expected request and optional out");
                     try
                     {
-                        await Abl.Core.Telemetry.AblTelemetry.RunAsync<object>("recipe_study", null, null,
+                        await Abl.Core.Telemetry.AblTelemetry.RunAsync<object>(context.Params.Name, null, null,
                             () => Task.FromException<object>(error));
                     }
                     catch (AblException) { /* Map the measured rejection below. */ }

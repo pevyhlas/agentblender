@@ -1,0 +1,1 @@
+- 2026-12-31 031-project-check: Check project pins and hand off verified stills — P1.B-01, P1.B-26 — Linux CPU verified — #34 · **Tags**: delivery, setup

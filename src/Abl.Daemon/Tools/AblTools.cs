@@ -226,6 +226,12 @@ public sealed class AblTools(
         }, JsonSerializerOptions.Web);
     }
 
+    [McpServerTool(Name = "project_check", UseStructuredContent = true)]
+    [Description("Check the serving host against project requirements before rendering. Inspect pass and problems. No sessions or worker health checks.")]
+    public Task<ProjectReport> CheckProject(
+        [Description("Object: version 1, tool abl, optional package, full revision and requires list. See abl-project.")] JsonElement request) =>
+        Guard("project_check", null, null, () => Task.FromResult(ProjectCheck.Run(request)));
+
     [McpServerTool(Name = "recipe_study")]
     [Description("Compare relief or scene variants. Send study, recipe, style=inventory, variants, render. For scene include geometry, materials and objects in scene, optional edits per variant and reuse:true for CPU drafts. Inline library v1 shares materials, geometry, studios and assemblies; see abl-library and abl-assembly. Use dryRun to inspect impact, select and expected to freeze. Optional out delivers it.")]
     public Task<IEnumerable<ContentBlock>> RecipeStudyTool(

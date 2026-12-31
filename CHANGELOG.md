@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+Experimental.6 adds `abl project check`, source revision and capability
+discovery, and a verified delivery handoff. See `abl recipe guide project`.
+Plain version output, worker sources and the generation format stay unchanged.
+
 Compose reusable object assemblies. Inspect property impact after per-instance
 edits with `abl recipe guide assembly`. Requests without assemblies or instances
 keep their existing revisions. The worker and replay format are unchanged.

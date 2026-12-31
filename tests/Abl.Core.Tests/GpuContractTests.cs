@@ -16,6 +16,19 @@ namespace Abl.Core.Tests;
 /// </summary>
 public sealed class GpuContractTests
 {
+    [Fact]
+    public async Task ProjectCheckIsLocalToTheServingBuild()
+    {
+        await using var h = new GpuHarness(HostPlatform.Linux);
+        var request = JsonNode.Parse(ProjectCheck.Example)!;
+        var (status, body) = await h.RestAsync("project_check", new JsonObject { ["request"] = request });
+        Assert.Equal(200, status);
+        Assert.True(body["pass"]!.GetValue<bool>());
+        Assert.Equal(AblVersion.Revision, body["revision"]!.GetValue<string>());
+        var (failed, _) = await h.RestAsync("project_check", new JsonObject { ["request"] = new JsonObject() });
+        Assert.Equal(400, failed);
+    }
+
     private const string RenderFinalHint = "use engine=cycles_cpu or engine=eevee, or lease=cpu_fallback";
     private const string EngineHint = "pass engine=cycles_cpu or engine=eevee";
     private const string MacSuffix = "; on macOS a daemon started inside an agent sandbox cannot see Metal, see abl doctor gpu.backend";

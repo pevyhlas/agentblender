@@ -41,6 +41,8 @@ public static partial class RecipeStudy
         """;
     public static readonly IReadOnlyDictionary<string, string> Guide = new Dictionary<string, string>
     {
+        ["abl-project"] = "Check project requirements and hand off a verified still. Compare the serving host via project_check with request " + ProjectCheck.Example +
+            ". Add package and revision from trusted project pins. Check the local CLI separately with abl project check --request FILE --json. Stop on pass:false. Run doctor for worker health. After selection, delivery_verify on the completed generation returns handoff only on pass. Resolve its descriptor and file relative to the generation. Verify the descriptor and decoded samples with the receiver, then use the exact sha256 for a detached link. Retain the whole generation.",
         ["abl-assembly"] = "Place reusable groups of parts in a scene. For recipe_study set request.dryRun to true in this request: " + AssemblyExample +
             " Target instance.part (48 characters total). Edit at in local coordinates. Read impact[\"assemblies.beacon.objects.lamp.at\"] for the rows using the default offset across all copies. Limit 32 parts in definitions and 32 after expansion. Compare again after any edit before selecting.",
         ["abl-library"] = "Reuse project materials, geometry and studio presets across scene studies. For recipe_study set request.dryRun to true in this inline request: " + LibraryExample +

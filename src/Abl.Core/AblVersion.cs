@@ -9,8 +9,10 @@ namespace Abl.Core;
 /// </summary>
 public static class AblVersion
 {
-    public static string Current { get; } =
-        typeof(AblVersion).Assembly.GetCustomAttribute<AssemblyInformationalVersionAttribute>()?.InformationalVersion is { } version
-            ? version.Split('+')[0]
-            : "0.0.0";
+    private static readonly string[] Parts =
+        (typeof(AblVersion).Assembly.GetCustomAttribute<AssemblyInformationalVersionAttribute>()?.InformationalVersion
+            ?? "0.0.0").Split('+', 2);
+
+    public static string Current => Parts[0];
+    public static string Revision => Parts.Length == 2 && ProjectCheck.IsRevision(Parts[1]) ? Parts[1] : "unknown";
 }

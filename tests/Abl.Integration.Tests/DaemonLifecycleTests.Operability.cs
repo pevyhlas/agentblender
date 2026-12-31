@@ -18,6 +18,42 @@ namespace Abl.Integration.Tests;
 public sealed partial class DaemonLifecycleTests
 {
     [Fact]
+    public async Task ProjectRequirementsAgreeAcrossCliRestAndMcp()
+    {
+        var file = Path.Combine(PrivateDir("requirements"), "requirements.json");
+        await File.WriteAllTextAsync(file, ProjectCheck.Example);
+        var (exit, text, error) = await RunAsync(["project", "check", "--request", file, "--json"]);
+        Assert.True(exit == 0, error);
+        var cli = JsonNode.Parse(text)!;
+        Assert.True(cli["pass"]!.GetValue<bool>());
+        Assert.Equal(0, (await RunAsync(["daemon", "start", "--json", "--timeout", "60"])).Item1);
+        using var http = new HttpClient { BaseAddress = new Uri($"http://127.0.0.1:{_port}") };
+        await using var mcp = await McpClient.CreateAsync(new HttpClientTransport(new() { Endpoint = new Uri(http.BaseAddress, "/mcp") }));
+        var request = JsonNode.Parse(ProjectCheck.Example)!;
+        using var response = await http.PostAsync("/api/ops/project_check", Json(new JsonObject { ["request"] = request }));
+        Assert.True(JsonNode.DeepEquals(cli, JsonNode.Parse(await response.Content.ReadAsStringAsync())));
+        var call = await mcp.CallToolAsync("project_check", new Dictionary<string, object?> { ["request"] = request });
+        Assert.True(JsonNode.DeepEquals(cli, JsonNode.Parse(call.StructuredContent!.Value.GetRawText())));
+        request["package"] = "stale";
+        await File.WriteAllTextAsync(file, request.ToJsonString());
+        Assert.Equal(1, (await RunAsync(["project", "check", "--request", file, "--json"])).Item1);
+        request["revision"] = "unknown";
+        Assert.True((await mcp.CallToolAsync("project_check", new Dictionary<string, object?> { ["request"] = request })).IsError);
+        await File.WriteAllTextAsync(file, request.ToJsonString());
+        var (invalid, output, failure) = await RunAsync(["project", "check", "--request", file, "--json"]);
+        Assert.Equal(2, invalid);
+        Assert.Empty(output);
+        var detail = JsonNode.Parse(failure)!;
+        Assert.Equal("bad_request", detail["kind"]!.GetValue<string>());
+        Assert.Contains("revision", detail["message"]!.GetValue<string>());
+        Assert.Contains("guide", detail["hint"]!.GetValue<string>());
+        File.Delete(file);
+        var (missing, _, unavailable) = await RunAsync(["project", "check", "--request", file, "--json"]);
+        Assert.Equal(2, missing);
+        Assert.Equal("input_unavailable", JsonNode.Parse(unavailable)!["kind"]!.GetValue<string>());
+    }
+
+    [Fact]
     public async Task TruncatedStudyStreamPreservesProgressAndReportsTransportFailure()
     {
         var file = Path.Combine(PrivateDir("studies"), "study.json");
@@ -190,7 +226,7 @@ public sealed partial class DaemonLifecycleTests
         var text = Assert.IsType<ModelContextProtocol.Protocol.TextContentBlock>(Assert.Single(call.Content)).Text;
         Assert.True(JsonNode.DeepEquals(rest, JsonNode.Parse(text)), text);
         var resources = await mcp.ListResourcesAsync();
-        Assert.Equal(5, resources.Count(r => r.Uri.StartsWith("skill://abl-", StringComparison.Ordinal)));
+        Assert.Equal(6, resources.Count(r => r.Uri.StartsWith("skill://abl-", StringComparison.Ordinal)));
         await using var other = await McpClient.CreateAsync(new HttpClientTransport(new() { Endpoint = new Uri(http.BaseAddress, "/mcp") }));
         foreach (var (key, body) in Core.Trajectories.RecipeStudy.Guide)
         {

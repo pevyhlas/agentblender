@@ -1,5 +1,10 @@
 # Named recipe studies
 
+Under D-04, the CLI checks the local build and the daemon checks its own
+build with the same P1 evaluator. Store requirements beside the project,
+separately from recipe selection. Verified handoff information derives from
+the preserved generation, independent of the current installation.
+
 ## Portable compositions
 
 `library.assemblies` names one-level maps of local objects. `scene.instances`
