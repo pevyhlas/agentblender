@@ -89,7 +89,9 @@ dotnet build agentblender.slnx -warnaserror
 
 ## Named studies
 
-`abl recipe guide [--json]` provides the installed example and three skills.
+`abl recipe guide [TOPIC|--json]` lists four Skills or prints a specific topic
+(study, library, select, deliver). See the [library example](docs/agent-guide.md#shared-appearance-library)
+for `abl recipe study --request FILE --library FILE` and inline `request.library`.
 `abl recipe study --request FILE [--dry-run] [--json] [--out DIR]` maps to
 `recipe_study` over REST and MCP. See [settings and revision guards](docs/agent-guide.md#named-relief-studies).
 

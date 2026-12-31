@@ -8,18 +8,22 @@ namespace Abl.Integration.Tests;
 [Trait("Category", "BlenderIntegration")]
 public class BatchContactSheetTests(BlenderFixture fixture)
 {
-    [Fact]
-    public async Task CompositionReusesOnlyUnchangedDraftsAndShipsFreshReplay()
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task CompositionReusesOnlyUnchangedDraftsAndShipsFreshReplay(bool library)
     {
         if (!fixture.BlenderAvailable) return;
         using var limit = new CancellationTokenSource(TimeSpan.FromMinutes(3));
         Task<StudyResult> Run(StudyRequest study, string? output = null) => RecipeStudy.RunAsync(study, output,
             fixture.Sessions, fixture.Trajectories, fixture.Deliveries, limit.Token);
-        var request = RecipeStudy.Parse(RecipeStudy.SceneExample) with { Reuse = true, Render = new(Res: 64, Samples: 1) };
+        var request = RecipeStudy.Parse(library ? RecipeStudy.LibraryExample : RecipeStudy.SceneExample)
+            with { Reuse = true, Render = new(Res: 64, Samples: 1) };
         var first = (await Run(request)).Batch!;
         Assert.All(first.Variants, v => Assert.False(v.Reused));
         File.WriteAllBytes(first.Renders[0], [1]);
-        request.Variants[1] = request.Variants[1] with { Lighting = "raking" };
+        if (library) request.Library!.Materials!["gold"].Color[0] = .25;
+        else request.Variants[1] = request.Variants[1] with { Lighting = "raking" };
         var second = await Run(request);
         Assert.True(second.Batch!.Variants[0].Reused);
         Assert.Null(second.Batch.Variants[0].DurationMs);
@@ -28,8 +32,8 @@ public class BatchContactSheetTests(BlenderFixture fixture)
         for (int i = 0; i < 2; i++)
             Assert.Equal(PngSampleFixture.Decode(File.ReadAllBytes(cold.Renders[i]), 64, 64),
                 PngSampleFixture.Decode(File.ReadAllBytes(second.Batch.Renders[i]), 64, 64));
-        var chosen = await Run(request with { Select = "beacon.amber", Expected = second.Revision },
-            Path.Combine(fixture.Root, "composed"));
+        var chosen = await Run(request with { Select = request.Study + ".amber", Expected = second.Revision },
+            Path.Combine(fixture.Root, "composed-" + request.Study));
         Assert.True(chosen.Verification!.Pass);
         Assert.Equal(PngSampleFixture.Decode(File.ReadAllBytes(cold.Renders[1]), 64, 64),
             PngSampleFixture.Decode(File.ReadAllBytes(chosen.Delivery!.Images[0]), 64, 64));

@@ -1,5 +1,55 @@
 # Agent guide
 
+## Find the operation
+
+Run `abl recipe guide` offline. Read one topic with `abl recipe guide library`,
+`study` (relief), `select` (compare and freeze) or `deliver` (handoff).
+`abl recipe guide --json` returns complete requests and supported material inputs.
+For an existing project, find the stored study and shared library before creating
+objects. Keep their exact spelling. Use `--json` and read fields by name.
+
+## Shared appearance library
+
+On a build with `abl-library`, use a fresh working directory and an isolated,
+manually started Linux CPU host (see setup below). These first three commands
+also work offline:
+
+```sh
+abl recipe guide --json > guide.json
+jq -c '.library.library' guide.json > finishes.json
+jq -c '.library | del(.library)' guide.json > marker.json
+abl recipe study --request marker.json --library finishes.json --dry-run --json > plan.json
+jq -e '.impact["materials.jade"] == ["marker.green"]' plan.json
+abl recipe study --request marker.json --library finishes.json --json > comparison.json
+jq '.batch.contactSheet, .index, .impact' comparison.json
+```
+
+Inspect the sheet. For example, if the amber silhouette and light direction fit:
+
+```sh
+jq -c --slurpfile r comparison.json '. + {select:"marker.amber",expected:$r[0].revision}' marker.json > chosen.json
+abl recipe study --request chosen.json --library finishes.json --out deliveries --json > result.json
+jq -e '.verification.pass' result.json
+```
+
+For MCP or REST send `.library` from `guide.json` as **request**, including its
+inner `library` object. Set `request.dryRun` to true for planning. No daemon
+paths. A second study can use the same file with different object names.
+
+| If you see | Check or change |
+|---|---|
+| Empty impact list | The entry is unused after variant edits. Check spelling and `index[].settings.edits`. |
+| Conflict | Remove the local definition or rename it and update references. Keep both `scene.geometry` and `scene.materials`; `{}` is valid when the library supplies entries. |
+| Unknown studio | Use a key from `studios` instead of specifying `view` or `lighting` alongside it. |
+| Unsupported finish | Use `color` (three linear RGB numbers), `metallic` and `roughness` in 0..1. Texture maps and shader graphs require another workflow. |
+| Stale choice | Re-run the unselected study with the same library flag. Review before selecting again. |
+
+Version 1 accepts any nonempty subset of `materials`, `geometry`, `studios`.
+Each present table has 1–32 entries; geometry and materials count together
+with their corresponding local table toward 32 each. Each studio pairs one
+view with one lighting preset. The combined request has the limits below.
+Keep the original project files for edits and the verified generation for replay.
+
 How an agent should use AgentBlender (AB), and when AgentGraphicDesign (AGD, `agd`) is the
 right tool instead. The MCP server sends a short form of this guide as its `instructions` on
 initialize; this page and the README say the same thing at more length.
@@ -131,7 +181,7 @@ jq -e '.verification.pass' chosen.json
 
 MCP `recipe_study` and REST `POST /api/ops/recipe_study` accept `request`
 (the file contents as an object) and optional `out`. For planning add `dryRun:true`
-inside `request`. Skills-aware clients can discover `abl-study`, `abl-select`
+inside `request`. Skills-aware clients can discover `abl-study`, `abl-library`, `abl-select`
 and `abl-deliver` via `skills/list` after checking the extension. SDK 2.5.0
 handles negotiation. No client setup or skill files are written.
 

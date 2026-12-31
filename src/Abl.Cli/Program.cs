@@ -26,15 +26,28 @@ if (args is ["--version"])
     return 0;
 }
 
+if (args is ["recipe", "guide", var topic] && topic != "--json")
+{
+    if (!RecipeStudy.Guide.TryGetValue("abl-" + topic, out var guide))
+    {
+        Console.Error.WriteLine("Use abl recipe guide with study, library, select or deliver.");
+        return 2;
+    }
+    Console.WriteLine(guide);
+    return 0;
+}
 if (args is ["recipe", "guide"])
 {
-    foreach (var skill in RecipeStudy.Guide) Console.WriteLine($"{skill.Key}: {skill.Value}");
+    Console.WriteLine("abl recipe guide TOPIC | --json for runnable examples. Start with study or library; dry-run, compare, select, deliver.");
+    foreach (var skill in RecipeStudy.Guide) Console.WriteLine($"{skill.Key[4..]}: {skill.Value.Split('.')[0]}.");
     return 0;
 }
 if (args is ["recipe", "guide", "--json"])
 {
     Console.WriteLine(JsonSerializer.Serialize(new { skills = RecipeStudy.Guide, example = JsonNode.Parse(RecipeStudy.Example),
-        scene = JsonNode.Parse(RecipeStudy.SceneExample) }));
+        scene = JsonNode.Parse(RecipeStudy.SceneExample), library = JsonNode.Parse(RecipeStudy.LibraryExample),
+        capabilities = new { materials = new[] { "linear RGB", "metallic", "roughness" }, studio = new[] { "view", "lighting" },
+            unsupported = new[] { "shader graphs", "textures", "custom lights" } } }));
     return 0;
 }
 if (args is ["--version", "--json"])
@@ -128,9 +141,9 @@ try
         for (var i = 2; i < args.Length; i++)
         {
             var flag = args[i];
-            if (flag is not ("--json" or "--dry-run" or "--request" or "--out") || !seen.Add(flag))
-                throw new UsageException("recipe study accepts --request FILE, --out DIR, --dry-run and --json once each");
-            if (flag is "--request" or "--out" && (++i == args.Length || args[i].StartsWith("--", StringComparison.Ordinal)))
+            if (flag is not ("--json" or "--dry-run" or "--request" or "--library" or "--out") || !seen.Add(flag))
+                throw new UsageException("recipe study accepts --request FILE, --library FILE, --out DIR, --dry-run and --json once each");
+            if (flag is "--request" or "--library" or "--out" && (++i == args.Length || args[i].StartsWith("--", StringComparison.Ordinal)))
                 throw new UsageException($"{flag} needs a value");
         }
     }
@@ -401,7 +414,20 @@ static JsonObject BuildBody(string op, List<string> positionals, Dictionary<stri
                 var json = new UTF8Encoding(false, true).GetString(bytes, 0, length);
                 RecipeStudy.Parse(json);
                 body["request"] = JsonNode.Parse(json);
+                if (flags.TryGetValue("library", out var library))
+                {
+                    if (body["request"]!.AsObject().ContainsKey("library"))
+                        throw new UsageException("Use inline library or --library FILE once");
+                    using var file = File.OpenRead(library[^1]);
+                    var count = file.ReadAtLeast(bytes, bytes.Length, throwOnEndOfStream: false);
+                    if (count > RecipeStudy.MaxBytes) throw new UsageException("library exceeds 16 KiB");
+                    var data = JsonSerializer.Deserialize<JsonElement>(bytes.AsSpan(0, count),
+                        new JsonSerializerOptions { AllowDuplicateProperties = false, MaxDepth = 8 });
+                    if (data.ValueKind != JsonValueKind.Object) throw new UsageException("Expected a library object");
+                    body["request"]!["library"] = JsonNode.Parse(data.GetRawText());
+                }
                 if (flags.ContainsKey("dry-run")) body["request"]!["dryRun"] = true;
+                RecipeStudy.Parse(body["request"]!.ToJsonString());
             }
             if (flags.TryGetValue("out", out var studyOut))
             {
@@ -749,8 +775,8 @@ static void PrintUsage()
                                                 discover Blender, check paths, merge them into the config file
           abl doctor [--json] [--quick] [--check ID]   diagnose this host (exit 1 when a check fails)
           abl mcp config --client claude|opencode [--json]   print the MCP client entry (writes nothing)
-          abl recipe guide                       show installed study examples and limits
-          abl recipe study --request FILE [--dry-run] [--json] [--out DIR]
+          abl recipe guide [TOPIC|--json]        show installed study examples and limits
+          abl recipe study --request FILE [--library FILE] [--dry-run] [--json] [--out DIR]
                                                 compare variants or deliver a selected still
 
           abl config show [--json]              effective configuration, each key with its source

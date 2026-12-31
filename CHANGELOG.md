@@ -1,6 +1,12 @@
 # Changelog
 
-## Unreleased — 1.0.0-experimental.2 candidate
+## Unreleased
+
+Share geometry, finishes and studios across scene studies. Inspect variant
+impact before rendering. Run `abl recipe guide library` for an offline example.
+Existing experimental.2 studies without a library retain their revisions.
+
+## 1.0.0-experimental.2
 
 Compose procedural scenes using named geometry, finishes, groups and relative placements.
 Edit individual objects per variant, compare one sheet and freeze the selected scene.

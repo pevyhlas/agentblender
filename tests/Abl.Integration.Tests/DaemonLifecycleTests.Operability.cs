@@ -122,17 +122,29 @@ public sealed partial class DaemonLifecycleTests
         Assert.Empty(JsonNode.Parse(await sessions.Content.ReadAsStringAsync())!["items"]!.AsArray());
     }
 
-    [Fact(Timeout = 120_000)]
-    public async Task StudyPlanMatchesOverAllThreeSurfacesWithoutOpeningASession()
+    [Theory(Timeout = 120_000)]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task StudyPlanMatchesOverAllThreeSurfacesWithoutOpeningASession(bool library)
     {
         var (startCode, _, error) = await RunAsync(["daemon", "start", "--json", "--timeout", "60"]);
         Assert.True(startCode == 0, error);
-        var request = JsonNode.Parse(Core.Trajectories.RecipeStudy.Example)!.AsObject();
+        var request = JsonNode.Parse(library ? Core.Trajectories.RecipeStudy.LibraryExample : Core.Trajectories.RecipeStudy.Example)!.AsObject();
         var file = Path.Combine(PrivateDir("studies"), "study.json");
-        await File.WriteAllTextAsync(file, request.ToJsonString());
+        var local = request.DeepClone().AsObject();
+        string[] extra = [];
+        if (library)
+        {
+            await File.WriteAllTextAsync(file + ".library", local["library"]!.ToJsonString());
+            local.Remove("library");
+            extra = ["--library", file + ".library"];
+            await File.WriteAllTextAsync(file, request.ToJsonString());
+            Assert.Equal(2, (await RunAsync(["recipe", "study", "--request", file, .. extra, "--dry-run"])).Item1);
+        }
+        await File.WriteAllTextAsync(file, local.ToJsonString());
         foreach (var flag in new[] { "--dryrun", "--dry-run --dry-run", "--material brass" })
             Assert.Equal(2, (await RunAsync(["recipe", "study", "--request", file, .. flag.Split(' '), "--json"])).Item1);
-        var (exit, stdout, stderr) = await RunAsync(["recipe", "study", "--request", file, "--dry-run", "--json"]);
+        var (exit, stdout, stderr) = await RunAsync(["recipe", "study", "--request", file, .. extra, "--dry-run", "--json"]);
         Assert.True(exit == 0, stderr);
         request["dryRun"] = true;
         using var http = new HttpClient { BaseAddress = new Uri($"http://127.0.0.1:{_port}") };
@@ -144,7 +156,7 @@ public sealed partial class DaemonLifecycleTests
         var text = Assert.IsType<ModelContextProtocol.Protocol.TextContentBlock>(Assert.Single(call.Content)).Text;
         Assert.True(JsonNode.DeepEquals(rest, JsonNode.Parse(text)), text);
         var resources = await mcp.ListResourcesAsync();
-        Assert.Equal(3, resources.Count(r => r.Uri.StartsWith("skill://abl-", StringComparison.Ordinal)));
+        Assert.Equal(4, resources.Count(r => r.Uri.StartsWith("skill://abl-", StringComparison.Ordinal)));
         await using var other = await McpClient.CreateAsync(new HttpClientTransport(new() { Endpoint = new Uri(http.BaseAddress, "/mcp") }));
         foreach (var (key, body) in Core.Trajectories.RecipeStudy.Guide)
         {

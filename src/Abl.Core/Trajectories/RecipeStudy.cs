@@ -11,16 +11,19 @@ using Abl.Core.Sessions;
 namespace Abl.Core.Trajectories;
 
 public sealed record StudyVariant(string Key, string? Material = null, string View = "icon",
-    string Lighting = "soft", string? Profile = null, PartEdit[]? Edits = null);
+    string Lighting = "soft", string? Profile = null, PartEdit[]? Edits = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? Studio = null);
 public sealed record StudyRender(string Engine = "cycles_cpu", int Seed = 7, int Samples = 8, int Res = 256);
 public sealed record StudyRequest(string Study, string Recipe, string Style, StudyVariant[] Variants,
     StudyRender Render, string? Select = null, string? Expected = null, bool DryRun = false, int Version = 1,
-    Composition? Scene = null, bool Reuse = false);
+    Composition? Scene = null, bool Reuse = false,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] AppearanceLibrary? Library = null);
 public sealed record StudyRow(string Target, int Row, int Column, StudyVariant Settings, string[] Deviations);
 public sealed record StudyProgress(string[] Completed, string Artifact, string? LastCheckpoint, string Output);
 public sealed record StudyResult(string Revision, string RecipeVersion, StudyRender Render, StudyRow[] Index,
     string? Selection, string? Artifact = null, string? Checkpoint = null, BatchResult? Batch = null,
-    DeliveryExportResult? Delivery = null, DeliveryVerifyResult? Verification = null)
+    DeliveryExportResult? Delivery = null, DeliveryVerifyResult? Verification = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] Dictionary<string, string[]>? Impact = null)
 {
     public string Evidence => Artifact == null ? "missing: dry run" : Index[0].Settings.Material == null ?
         "Checked before rendering: part names, transforms, shader inputs, orthographic scale, camera and light position, light energy and size. Relief profile inapplicable. Framing and artistic fit require review." :
@@ -38,6 +41,8 @@ public static partial class RecipeStudy
         """;
     public static readonly IReadOnlyDictionary<string, string> Guide = new Dictionary<string, string>
     {
+        ["abl-library"] = "Reuse project materials, geometry and studio presets across scene studies. Send recipe_study with dryRun:true and this inline request: " + LibraryExample +
+            " Read impact by case-sensitive key, e.g. materials.jade. An empty list means unused. Omit view and lighting when using studio. Resolve duplicate names in the project; never shadow. After a library edit, compare again, then select with the new revision. Require verification.pass on delivery.",
         ["abl-study"] = "Compare relief finishes with recipe_study. Send request: " + Example +
             " Use dryRun:true to inspect settings. Choose 1..12 variants; material brass/clay/slate/plain, view icon/study/raised, lighting soft/raking/broad, profile rounded/cut/low. Use 32..512 px, 1..64 samples, up to 67108864 pixel samples. Stop when one target has a clear silhouette at the intended size and fits the set.",
         ["abl-select"] = "Keep the original request in the project. Set select to a target such as shield.cool and expected to the returned revision. Run recipe_study again. Review any preset deviations. A stale revision requires a new comparison. Compose named primitives with recipe scene. Set reuse:true for local CPU draft sheets. " + SceneExample,
@@ -75,6 +80,14 @@ public static partial class RecipeStudy
         try
         {
             var study = JsonSerializer.Deserialize<StudyRequest>(json, Strict) ?? throw Invalid("expected a study object");
+            if (study.Variants.Any(v => v?.Studio != null))
+            {
+                using var doc = JsonDocument.Parse(json);
+                foreach (var row in doc.RootElement.GetProperty("variants").EnumerateArray())
+                    if (row.ValueKind == JsonValueKind.Object && row.TryGetProperty("studio", out var studio) &&
+                        studio.ValueKind == JsonValueKind.String && (row.TryGetProperty("view", out _) || row.TryGetProperty("lighting", out _)))
+                        throw Invalid("variants: use studio alone or view and lighting");
+            }
             if (study.Select == null && Encoding.UTF8.GetByteCount(json) > MaxBytes - ChoiceReserve)
             {
                 var comparison = JsonNode.Parse(json)!.AsObject();
@@ -88,16 +101,19 @@ public static partial class RecipeStudy
         }
         catch (JsonException ex)
         {
-            throw Invalid($"{ex.Path}: invalid study input. Scene variants use key, view, lighting and edits; relief variants use key, material, view, lighting and profile.");
+            throw Invalid($"{ex.Path}: invalid study input. Scene variants use key, studio or view and lighting, and edits; relief variants use key, material, view, lighting and profile. Library finishes support linear RGB color, metallic and roughness only.");
         }
     }
 
-    public static StudyResult Plan(StudyRequest request)
+    public static StudyResult Plan(StudyRequest request) => Plan(request, out _);
+
+    private static StudyResult Plan(StudyRequest request, out Composition? effective)
     {
         if (request.Version != 1 || request.Recipe != (request.Scene == null ? "relief" : "scene") ||
             request.Style != "inventory" || !Key().IsMatch(request.Study))
             throw Invalid("expected version 1, recipe relief or scene with scene data, style inventory and a simple study key");
-        if (request.Scene != null) Validate(request.Scene);
+        var scene = effective = Merge(request.Scene, request.Library);
+        if (scene != null) Validate(scene);
         if (request.Reuse && (request.Scene == null || request.Render.Engine != "cycles_cpu"))
             throw Invalid("reuse requires a CPU composition");
         var r = request.Render;
@@ -110,10 +126,17 @@ public static partial class RecipeStudy
         var index = request.Variants.Select((v, i) =>
         {
             if (v is null || !Key().IsMatch(v.Key) || !seen.Add(v.Key)) throw Invalid($"variants[{i}]: expected a unique key");
-            if (request.Scene != null)
+            if (v.Studio != null)
+            {
+                if (v.View != "icon" || v.Lighting != "soft" ||
+                    request.Library?.Studios?.GetValueOrDefault(v.Studio) is not { } studio)
+                    throw Invalid($"variants[{i}].studio: use one library studio without view or lighting");
+                v = v with { View = studio.View, Lighting = studio.Lighting };
+            }
+            if (scene != null)
             {
                 if (v.Material != null || v.Profile != null) throw Invalid($"variants[{i}]: scene variants use edits, view and lighting");
-                Resolve(request.Scene, v.Edits ?? [], $"variants[{i}]");
+                Resolve(scene, v.Edits ?? [], $"variants[{i}]");
             }
             else if (v.Edits != null)
                 throw Invalid($"variants[{i}].edits: remove this field; object edits require recipe scene");
@@ -136,7 +159,8 @@ public static partial class RecipeStudy
         if (request.Select != null && !index.Any(row => row.Target == request.Select)) throw Invalid("unknown selection target");
         if (request.Select != null && request.Expected == null || request.Expected != null && request.Expected != revision)
             throw Invalid("missing or stale study revision; inspect the sheet again");
-        return new(revision, version, r, index, request.Select);
+        return new(revision, version, r, index, request.Select,
+            Impact: request.Library == null ? null : Dependencies(request.Library, scene!, index));
     }
 
     private static JsonObject Parameters(StudyRow row) => new()
@@ -150,11 +174,11 @@ public static partial class RecipeStudy
     public static async Task<StudyResult> RunAsync(StudyRequest request, string? output, SessionService sessions,
         TrajectoryService trajectories, DeliveryService delivery, CancellationToken ct, Func<StudyProgress, Task>? progress = null)
     {
-        var plan = Plan(request);
-        JsonObject Bind(StudyRow item) => request.Scene == null ? Parameters(item) : new()
+        var plan = Plan(request, out var scene);
+        JsonObject Bind(StudyRow item) => scene == null ? Parameters(item) : new()
         {
             ["view"] = item.Settings.View, ["lighting"] = item.Settings.Lighting,
-            ["parts"] = Resolve(request.Scene, item.Settings.Edits ?? [])
+            ["parts"] = Resolve(scene, item.Settings.Edits ?? [])
         };
         if (output != null && (string.IsNullOrWhiteSpace(output) || plan.Selection == null))
             throw Invalid("out requires a selected study and a directory");

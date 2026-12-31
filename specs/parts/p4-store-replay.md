@@ -12,6 +12,10 @@ fans it into a family.
 
 ## Components
 
+For scene studies the host resolves shared libraries before freezing. Replay
+needs no project library file. `BatchContactSheetTests` covers selective reuse,
+fresh delivery and import into a separate store.
+
 ```mermaid
 flowchart LR
   CS[checkpoint store] --> T[trajectories] --> B[bundles]

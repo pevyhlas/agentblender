@@ -5,6 +5,46 @@ namespace Abl.Core.Tests;
 
 public class RecipeStudyTests
 {
+    [Fact]
+    public void RevisionsBeforeLibrarySupportRemainSelectable()
+    {
+        Assert.Equal("34672ea2a754797689c262c120438f486feafa11a9d11e99094f10b9ef892e67",
+            RecipeStudy.Plan(RecipeStudy.Parse(RecipeStudy.Example)).Revision);
+        Assert.Equal("1f19f58dabc356093bf423a1091cdc3dab1c40e61be195fa6b3f8b672c87ef42",
+            RecipeStudy.Plan(RecipeStudy.Parse(RecipeStudy.SceneExample)).Revision);
+    }
+
+    [Fact]
+    public void ImpactFollowsEffectiveMaterialsAndUnusedLibraryChangesInvalidateSelection()
+    {
+        var study = RecipeStudy.Parse(RecipeStudy.LibraryExample);
+        study.Library!.Materials!["idle"] = new([0, 0, 0]);
+        var plan = RecipeStudy.Plan(study);
+        Assert.Equal(["marker.amber"], plan.Impact!["materials.gold"]);
+        Assert.Equal(["marker.green"], plan.Impact["materials.jade"]);
+        Assert.Empty(plan.Impact["materials.idle"]);
+        Assert.Equal(["marker.green", "marker.amber"], plan.Impact["geometry.gem"]);
+        Assert.Equal(plan.Impact["geometry.gem"], plan.Impact["studios.catalog"]);
+        Assert.All(plan.Index, r => Assert.Equal("broad", r.Settings.Lighting));
+        var chosen = study with { Select = "marker.amber", Expected = plan.Revision };
+        Assert.Equal(plan.Revision, RecipeStudy.Plan(chosen).Revision);
+        study.Library.Materials["idle"].Color[0] = 1;
+        Assert.Throws<AblException>(() => RecipeStudy.Plan(chosen));
+        study.Library.Materials["idle"].Color[0] = 2;
+        Assert.Throws<AblException>(() => RecipeStudy.Plan(study));
+    }
+
+    [Theory]
+    [InlineData("\"library\":{\"version\":1", "\"library\":{\"version\":2")]
+    [InlineData("\"studio\":\"catalog\"", "\"studio\":\"Catalog\"")]
+    [InlineData("\"studio\":\"catalog\"", "\"studio\":\"catalog\",\"lighting\":\"soft\"")]
+    [InlineData("\"materials\":{}", "\"materials\":{\"gold\":{\"color\":[0,0,0]}}")]
+    [InlineData("\"metallic\":0.65", "\"shader\":\"metal\"")]
+    [InlineData("\"jade\":", "\"gold\":")]
+    [InlineData("\"catalog\":{", "\"bad\":{\"view\":\"flat\",\"lighting\":\"soft\"},\"catalog\":{")]
+    public void LibraryRejectsConflictsAndUnsupportedInput(string from, string to) =>
+        Assert.Throws<AblException>(() => RecipeStudy.Plan(RecipeStudy.Parse(RecipeStudy.LibraryExample.Replace(from, to))));
+
     [Theory]
     [InlineData("\"foot\":{", "\"lamp\":{")]
     [InlineData("\"relativeTo\":\"foot\"", "\"relativeTo\":\"lamp\"")]
