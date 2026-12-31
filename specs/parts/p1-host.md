@@ -18,7 +18,7 @@ stages deliveries (R-08, J-04), serves inspection (R-09) and emits telemetry (R-
 `AppearanceLibrary` v1 shares finishes, geometry and studio presets via the
 [recipe contract](../architecture/recipe-authoring.md). The offline topic
 `library` and `abl-library` Skill use the same example. A dry run lists
-effective variant targets for each library entry.
+zero-based positions in the study index for each library entry.
 
 R-14: [study validation and selection](../architecture/recipe-authoring.md)
 live in `RecipeStudy`. P1 resolves a bounded plan before allocating an isolated

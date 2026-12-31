@@ -12,8 +12,8 @@ fans it into a family.
 
 ## Components
 
-For scene studies the host resolves shared libraries before freezing. Replay
-needs no project library file. `BatchContactSheetTests` covers selective reuse,
+For [scene studies](../architecture/recipe-authoring.md#portable-compositions),
+replay needs no project library file. `BatchContactSheetTests` covers selective reuse,
 fresh delivery and import into a separate store.
 
 ```mermaid

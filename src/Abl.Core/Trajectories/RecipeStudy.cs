@@ -23,7 +23,7 @@ public sealed record StudyProgress(string[] Completed, string Artifact, string? 
 public sealed record StudyResult(string Revision, string RecipeVersion, StudyRender Render, StudyRow[] Index,
     string? Selection, string? Artifact = null, string? Checkpoint = null, BatchResult? Batch = null,
     DeliveryExportResult? Delivery = null, DeliveryVerifyResult? Verification = null,
-    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] Dictionary<string, string[]>? Impact = null)
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] Dictionary<string, int[]>? Impact = null)
 {
     public string Evidence => Artifact == null ? "missing: dry run" : Index[0].Settings.Material == null ?
         "Checked before rendering: part names, transforms, shader inputs, orthographic scale, camera and light position, light energy and size. Relief profile inapplicable. Framing and artistic fit require review." :
@@ -42,7 +42,7 @@ public static partial class RecipeStudy
     public static readonly IReadOnlyDictionary<string, string> Guide = new Dictionary<string, string>
     {
         ["abl-library"] = "Reuse project materials, geometry and studio presets across scene studies. Send recipe_study with dryRun:true and this inline request: " + LibraryExample +
-            " Read impact by case-sensitive key, e.g. materials.jade. An empty list means unused. Omit view and lighting when using studio. Resolve duplicate names in the project; never shadow. After a library edit, compare again, then select with the new revision. Require verification.pass on delivery.",
+            " Read impact by case-sensitive key, e.g. materials.jade. Values are zero-based positions in index; read index[i].target. An empty list means unused. Omit view and lighting when using studio. Resolve duplicate names in the project; never shadow. After a library edit, compare again, then select with the new revision. Require verification.pass on delivery.",
         ["abl-study"] = "Compare relief finishes with recipe_study. Send request: " + Example +
             " Use dryRun:true to inspect settings. Choose 1..12 variants; material brass/clay/slate/plain, view icon/study/raised, lighting soft/raking/broad, profile rounded/cut/low. Use 32..512 px, 1..64 samples, up to 67108864 pixel samples. Stop when one target has a clear silhouette at the intended size and fits the set.",
         ["abl-select"] = "Keep the original request in the project. Set select to a target such as shield.cool and expected to the returned revision. Run recipe_study again. Review any preset deviations. A stale revision requires a new comparison. Compose named primitives with recipe scene. Set reuse:true for local CPU draft sheets. " + SceneExample,
@@ -83,10 +83,14 @@ public static partial class RecipeStudy
             if (study.Variants.Any(v => v?.Studio != null))
             {
                 using var doc = JsonDocument.Parse(json);
+                var i = 0;
                 foreach (var row in doc.RootElement.GetProperty("variants").EnumerateArray())
+                {
                     if (row.ValueKind == JsonValueKind.Object && row.TryGetProperty("studio", out var studio) &&
                         studio.ValueKind == JsonValueKind.String && (row.TryGetProperty("view", out _) || row.TryGetProperty("lighting", out _)))
-                        throw Invalid("variants: use studio alone or view and lighting");
+                        throw Invalid($"variants[{i}]: use studio alone or view and lighting");
+                    i++;
+                }
             }
             if (study.Select == null && Encoding.UTF8.GetByteCount(json) > MaxBytes - ChoiceReserve)
             {

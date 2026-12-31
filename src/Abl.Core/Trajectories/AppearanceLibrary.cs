@@ -24,7 +24,7 @@ public static partial class RecipeStudy
             throw Invalid("library: use version 1 with scene and materials, geometry or studios");
         if (library.Studios != null)
         {
-            Names(library.Studios, "studios");
+            Names(library.Studios, "studios", "library");
             foreach (var (name, studio) in library.Studios)
                 if (studio.View is not ("study" or "icon" or "raised") || studio.Lighting is not ("soft" or "raking" or "broad"))
                     throw Invalid($"library.studios.{name}: use study/icon/raised and soft/raking/broad");
@@ -32,7 +32,9 @@ public static partial class RecipeStudy
         static Dictionary<string, T> Join<T>(Dictionary<string, T> local, Dictionary<string, T>? shared, string category)
         {
             if (shared == null) return local;
-            Names(shared, category);
+            Names(shared, category, "library");
+            if (local.Count + shared.Count > 32)
+                throw Invalid($"scene.{category} and library.{category}: at most 32 entries combined");
             var result = new Dictionary<string, T>(local, StringComparer.Ordinal);
             foreach (var (name, entry) in shared)
                 if (!result.TryAdd(name, entry)) throw Invalid($"library.{category}.{name} conflicts with scene.{category}");
@@ -45,17 +47,17 @@ public static partial class RecipeStudy
         };
     }
 
-    private static Dictionary<string, string[]> Dependencies(AppearanceLibrary library, Composition scene, StudyRow[] rows)
+    private static Dictionary<string, int[]> Dependencies(AppearanceLibrary library, Composition scene, StudyRow[] rows)
     {
-        var map = new Dictionary<string, string[]>();
+        var map = new Dictionary<string, int[]>();
+        var indices = Enumerable.Range(0, rows.Length).ToArray();
         foreach (var key in (library.Geometry ?? []).Keys.Order(StringComparer.Ordinal))
-            map["geometry." + key] = scene.Objects.Values.Any(p => p.Geometry == key) ? rows.Select(r => r.Target).ToArray() : [];
+            map["geometry." + key] = scene.Objects.Values.Any(p => p.Geometry == key) ? indices : [];
         foreach (var key in (library.Materials ?? []).Keys.Order(StringComparer.Ordinal))
-            map["materials." + key] = rows.Where(r => scene.Objects.Any(p =>
-                (r.Settings.Edits?.FirstOrDefault(e => e.Target == p.Key)?.Material ?? p.Value.Material) == key))
-                .Select(r => r.Target).ToArray();
+            map["materials." + key] = indices.Where(i => scene.Objects.Any(p =>
+                (rows[i].Settings.Edits?.FirstOrDefault(e => e.Target == p.Key)?.Material ?? p.Value.Material) == key)).ToArray();
         foreach (var key in (library.Studios ?? []).Keys.Order(StringComparer.Ordinal))
-            map["studios." + key] = rows.Where(r => r.Settings.Studio == key).Select(r => r.Target).ToArray();
+            map["studios." + key] = indices.Where(i => rows[i].Settings.Studio == key).ToArray();
         return map;
     }
 }

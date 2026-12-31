@@ -248,7 +248,7 @@ if [ -n "${ABL_PACKAGE_TEST_BLENDER:-}" ]; then (
     trap 'installed daemon stop' EXIT
     python3 "$SOURCE_ROOT/tests/installed_study.py" "$DOCTOR_PORT" "$WORK/guide.json"
     installed recipe study --request "$WORK/marker.json" --library "$WORK/library.json" --dry-run --json |
-        jq -e '.impact["materials.jade"] == ["marker.green"]' > /dev/null
+        jq -e '[.index[.impact["materials.jade"][]].target] == ["marker.green"]' > /dev/null
     installed recipe study --request "$WORK/study.json" --dry-run --json > "$WORK/plan.json"
     jq -e '.index[1].target == "shield.cool" and .artifact == null' "$WORK/plan.json" > /dev/null
     jq --slurpfile plan "$WORK/plan.json" '. + {select:"shield.cool", expected:$plan[0].revision}' "$WORK/study.json" > "$WORK/selected.json"

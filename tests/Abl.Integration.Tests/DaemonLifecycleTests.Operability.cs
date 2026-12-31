@@ -118,6 +118,38 @@ public sealed partial class DaemonLifecycleTests
         request["select"] = "beacon.v9";
         request["expected"] = revision;
         Assert.Equal(revision, await Check(false));
+        request.Remove("select");
+        request.Remove("expected");
+        request.Remove("dryRun");
+        var library = new JsonObject { ["version"] = 1, ["materials"] = request["scene"]!["materials"]!.DeepClone() };
+        request["scene"]!["materials"] = new JsonObject();
+        request["library"] = library;
+        // Vary the precision of zero so the compact wire size hits the reserve exactly.
+        var padding = 16176 - request.ToJsonString().Length;
+        Assert.True(padding > 1);
+        async Task<string> Split(int extra)
+        {
+            library["materials"]!["paint0"]!["color"]![1] = JsonNode.Parse("0." + new string('0', padding - 1 + extra));
+            var local = request.DeepClone().AsObject();
+            local.Remove("library");
+            await File.WriteAllTextAsync(file, local.ToJsonString());
+            await File.WriteAllTextAsync(file + ".lib", library.ToJsonString());
+            var (code, output, message) = await RunAsync(["recipe", "study", "--request", file, "--library", file + ".lib", "--dry-run", "--json"]);
+            if (extra != 0)
+            {
+                Assert.Equal(2, code);
+                Assert.Contains("room for selection", message);
+                return "";
+            }
+            Assert.True(code == 0, message);
+            return JsonNode.Parse(output)!["revision"]!.GetValue<string>();
+        }
+        await Split(1);
+        var exact = await Split(0);
+        Assert.Equal(16176, request.ToJsonString().Length);
+        request["select"] = "beacon.v9";
+        request["expected"] = exact;
+        Assert.Equal(exact, await Split(0));
         using var sessions = await http.PostAsync("/api/ops/session_list", Json([]));
         Assert.Empty(JsonNode.Parse(await sessions.Content.ReadAsStringAsync())!["items"]!.AsArray());
     }

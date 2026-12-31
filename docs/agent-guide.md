@@ -19,11 +19,12 @@ abl recipe guide --json > guide.json
 jq -c '.library.library' guide.json > finishes.json
 jq -c '.library | del(.library)' guide.json > marker.json
 abl recipe study --request marker.json --library finishes.json --dry-run --json > plan.json
-jq -e '.impact["materials.jade"] == ["marker.green"]' plan.json
+jq -e '[.index[.impact["materials.jade"][]].target] == ["marker.green"]' plan.json
 abl recipe study --request marker.json --library finishes.json --json > comparison.json
 jq '.batch.contactSheet, .index, .impact' comparison.json
 ```
 
+`impact` lists zero-based positions in `index` for each library key.
 Inspect the sheet. For example, if the amber silhouette and light direction fit:
 
 ```sh
