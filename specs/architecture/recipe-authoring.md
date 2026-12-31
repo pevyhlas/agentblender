@@ -172,6 +172,29 @@ stay visible. A plan or
 selection never claims a completed sequence. Absent extensions leave old
 study revisions untouched.
 
+## Animated scenes
+
+Optional shot tracks are reusable project data alongside the camera.
+Bind exact expanded part keys after library, assembly and template edits.
+Sample local translation and Euler degrees on the shot curve; apply positive
+size multipliers to resolved geometry. Step visibility, named finishes and
+studio light presets at absolute keys. Hidden parents still place children.
+Reject ambiguous edits, invalid or unordered keys and references even outside
+the requested window. Limit to 32 objects, at most 18 keys per track and
+the existing request, duration and batch caps. Resolve to ordinary numeric
+composition parameters, omitting hidden geometry. Preserve old identities
+when absent. Bind all keys in track and window identities, and actual
+resolved inputs in draft reuse and frozen replay.
+
+An explicit sequence request with the expected window revision can deliver
+every row through ordinary selected generation export and verification.
+Require an output parent, no single selection and a bounded camera window.
+Exclude the delivery flag from identity. Retain each generation including
+replay data. Return relative paths, hashes, rate, track identity and absolute
+frame keys only after all verify. On failure report progress and retain
+completed generations without a success manifest. No automatic retry.
+Projects still verify coverage, decode and adopt independently.
+
 ## Replacement test
 
 Treat Blender and this tool as replaceable at the delivery boundary. Consumers
