@@ -46,9 +46,6 @@ keep alternative procedural producer on AGD side of the same still contract.
 
 ## Tasks
 
-- [ ] T001 Compose and vary portable named scenes; strict planning tests.
-- [ ] T002 Render and reuse independent variants; real Blender replay and delivery.
-- [ ] T003 Exercise qualification, onboarding, parity and package; installed tests and CI.
 
 <!-- Example (optional part ID): - [ ] (P2.1) T003 <outcome; dependency; check name>
 Delete the line in the PR that delivers it; do not check it off. -->
@@ -63,15 +60,19 @@ Bounds, bad inputs, stale guards, cold oracle, real renders and receiver verific
 
 | Item | Proves | Check | Attempts | Result |
 |------|--------|-------|----------|--------|
-| A1 | R-14 | scene validation and edit tests | 0 | NOT_RUN |
-| A2 | R-03, Q-03 | selective cache reuse, cold equivalence, selected delivery and fresh-store replay | 0 | NOT_RUN |
-| A3 | C-12 | installed Linux CLI/MCP parity, AGD receiver and CI | 0 | NOT_RUN |
+| A1 | R-14 | 68e0c6a Linux, 16 recipe cases | 0 | PASS |
+| A2 | R-03, Q-03 | 68e0c6a Linux Blender 5.2.1, CompositionReusesOnlyUnchangedDraftsAndShipsFreshReplay | 1 | PASS |
+| A3 | C-12 | 68e0c6a clean Linux bundle, isolated CLI/MCP CPU sheets, two warm hits, AGD decoded 128 px still | 0 | PASS |
 
 ## State
 
-**Step**: design
-**Waiting on**: independent review
-**Next**: implement on 028-scene-production
+**Step**: review
+**Waiting on**: final PR checks and independent review
+**Next**: review 028-scene-production on [PR 31](https://github.com/pevyhlas/agentblender/pull/31).
+
+Compare decoded samples because PNG metadata varies. Replay drift resolved by explicit ring
+and face order. CPU qualification only: ten failed OptiX checks, Metal and live desktop unknown.
+No platform promotion or deployment. Final CI and merge are separate gates.
 <!-- Keep remaining obligations here. Link evidence; don't transcribe the PR timeline. -->
 <!-- Set Step to specified for a spec-only PR that leaves delivery tasks open (workflows/change.md). -->
 <!-- For a T3 spec record newly delegating delivery: **Feature status**: pending -->
