@@ -18,6 +18,8 @@ stages deliveries (R-08, J-04), serves inspection (R-09) and emits telemetry (R-
 P1.B-01: [camera shots](../architecture/recipe-authoring.md#camera-shots)
 expand before the same study plan, comparison, freeze and verified delivery.
 The caller can compare the returned frame order and sample times with the project.
+Windowed studies preserve absolute targets and report the full track identity
+separately from window-bound selection. Keep the 12-row limit for each call.
 
 P1.B-01: an opt-in study review names planned rows, complete draft captures
 or a single verified selection. Hosts normalize separate review copies of
