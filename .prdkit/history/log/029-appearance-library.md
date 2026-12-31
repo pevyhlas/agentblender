@@ -1,0 +1,1 @@
+- 2026-12-31 029-appearance-library: Shared appearance, geometry and studio studies — R-14 — Linux CPU parity and replay passed; external uptake unknown — PR 32

@@ -31,10 +31,10 @@ public static partial class RecipeStudy
             throw Invalid($"{at}: expected three finite numbers in [{min}, {max}]");
     }
 
-    private static void Names<T>(Dictionary<string, T> table, string name)
+    private static void Names<T>(Dictionary<string, T> table, string name, string owner = "scene")
     {
         if (table.Count is < 1 or > 32 || table.Any(p => !Key().IsMatch(p.Key) || p.Value is null))
-            throw Invalid($"scene.{name}: expected 1..32 named entries");
+            throw Invalid($"{owner}.{name}: expected 1..32 named entries");
     }
 
     private static void Validate(Composition scene)
@@ -77,7 +77,7 @@ public static partial class RecipeStudy
             if (edit.Material == null && edit.At == null && edit.Rotation == null)
                 throw Invalid($"{path}: supply material, at or rotation");
             if (edit.Material != null && !scene.Materials.ContainsKey(edit.Material))
-                throw Invalid($"{path}.material: use an exact scene.materials key");
+                throw Invalid($"{path}.material: use an exact scene.materials or library.materials key");
             if (edit.At != null) Vector(edit.At, $"{path}.at");
             if (edit.Rotation != null) Vector(edit.Rotation, $"{path}.rotation", -360, 360);
             parts[edit.Target] = part with { Material = edit.Material ?? part.Material,

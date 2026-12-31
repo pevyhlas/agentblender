@@ -2,6 +2,13 @@
 
 ## Portable compositions
 
+R-14: `library` v1 is project data. The CLI attaches a local file as inline
+request data before transport. P1 validates the union of named tables, rejects
+shadowing and resolves studios and effective edits before reporting library
+impact. Full definitions bind selection, including unused entries. P4 sees
+resolved inputs only; a material change can invalidate selection while leaving
+an unrelated local CPU draft reusable. See the [worked example](../../docs/agent-guide.md#shared-appearance-library).
+
 Owner, 31 December 2026: “p0 will be executed outside of here, lets continue with P1, P2 and P3 - lets do all of those and then do another release”.
 P1 resolves named geometry, finishes, groups and relative placements, then applies
 bounded variant edits. The P3 fragment receives data only through the existing parameter

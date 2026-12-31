@@ -237,13 +237,18 @@ WALKUP="$(jq -c '.checks[] | select(.id == "worker.files")' "$WORK/walkup.json")
 # Every build checks the offline catalog. Opt in to the live installed journey
 # with an explicit reference Blender; keep the doctor and negative checks isolated.
 clean "$TOOLS/abl" recipe guide --json > "$WORK/guide.json"
-jq -e '.skills | length == 3' "$WORK/guide.json" > /dev/null
+jq -e '.skills | length == 4' "$WORK/guide.json" > /dev/null
+clean "$TOOLS/abl" recipe guide library | grep -q 'materials.jade'
+jq '.library.library' "$WORK/guide.json" > "$WORK/library.json"
+jq '.library | del(.library)' "$WORK/guide.json" > "$WORK/marker.json"
 jq '.example' "$WORK/guide.json" > "$WORK/study.json"
 if [ -n "${ABL_PACKAGE_TEST_BLENDER:-}" ]; then (
     installed() { clean /usr/bin/env ABL_BLENDER="$ABL_PACKAGE_TEST_BLENDER" "$TOOLS/abl" "$@"; }
     installed daemon start --timeout 60
     trap 'installed daemon stop' EXIT
     python3 "$SOURCE_ROOT/tests/installed_study.py" "$DOCTOR_PORT" "$WORK/guide.json"
+    installed recipe study --request "$WORK/marker.json" --library "$WORK/library.json" --dry-run --json |
+        jq -e '[.index[.impact["materials.jade"][]].target] == ["marker.green"]' > /dev/null
     installed recipe study --request "$WORK/study.json" --dry-run --json > "$WORK/plan.json"
     jq -e '.index[1].target == "shield.cool" and .artifact == null' "$WORK/plan.json" > /dev/null
     jq --slurpfile plan "$WORK/plan.json" '. + {select:"shield.cool", expected:$plan[0].revision}' "$WORK/study.json" > "$WORK/selected.json"
