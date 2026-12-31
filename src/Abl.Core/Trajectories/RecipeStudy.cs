@@ -115,7 +115,9 @@ public static partial class RecipeStudy
                 if (v.Material != null || v.Profile != null) throw Invalid($"variants[{i}]: scene variants use edits, view and lighting");
                 Resolve(request.Scene, v.Edits ?? [], $"variants[{i}]");
             }
-            else if (v.Edits != null || v.Material is not ("brass" or "clay" or "slate" or "plain"))
+            else if (v.Edits != null)
+                throw Invalid($"variants[{i}].edits: remove this field; object edits require recipe scene");
+            else if (v.Material is not ("brass" or "clay" or "slate" or "plain"))
                 throw Invalid($"variants[{i}].material: brass, clay, slate or plain");
             if (v.View is not ("study" or "icon" or "raised")) throw Invalid($"variants[{i}].view: study, icon or raised");
             if (v.Lighting is not ("soft" or "raking" or "broad")) throw Invalid($"variants[{i}].lighting: soft, raking or broad");

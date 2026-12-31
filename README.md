@@ -37,6 +37,10 @@ materials and freezes one named choice for delivery.
 Install **.NET SDK 10.0.113** and **Blender 5.2.1 LTS** separately. Point `ABL_BLENDER` at the
 Blender executable, or put `blender` on `PATH`. AgentBlender never downloads or bundles Blender.
 
+Use a fresh host with no matching service. `abl daemon start` can delegate to an
+installed service. For a stopped, isolated host use `abl daemon run` in a separate
+terminal to run the daemon in the foreground. Leave existing services untouched.
+
 ```bash
 git clone https://github.com/pevyhlas/agentblender.git
 cd agentblender

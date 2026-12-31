@@ -48,6 +48,10 @@ public class RecipeStudyTests
         var plan = RecipeStudy.Plan(study);
         Assert.Equal("shield.cool", plan.Index[1].Target);
         Assert.Equal("slate", plan.Index[1].Settings.Material);
+        var row = study.Variants[0] with { Edits = [] };
+        Assert.Contains("variants[0].edits", Assert.Throws<AblException>(() =>
+            RecipeStudy.Plan(study with { Variants = [row] })).Message);
+        Assert.Equal("brass", RecipeStudy.Plan(study with { Variants = [row with { Edits = null }] }).Index[0].Settings.Material);
         Assert.Equal(64, plan.RecipeVersion.Length);
         var selected = study with { Select = "shield.cool", Expected = plan.Revision };
         Assert.Equal(plan.Revision, RecipeStudy.Plan(selected).Revision);

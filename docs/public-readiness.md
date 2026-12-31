@@ -36,7 +36,9 @@ regressions and package smoke checks in each candidate's evidence.
 
 The first Linux prerelease did not close the service or macOS acceptance work in change 008.
 On 2026-12-31 the maintainer limited experimental.2 to **manual startup only**
-(`abl daemon start`) on Linux x64 with Cycles CPU. Service installation, including
+on Linux x64 with Cycles CPU. Use `abl daemon start` only without a matching
+installed service. Otherwise use foreground `abl daemon run` on a stopped,
+isolated host as described in the [reference](../REFERENCE.md#run-it). Service installation, including
 systemd verification and rollback, remains unqualified. Keep A4 open for service work.
 Live desktop rollout remains separately owner-gated. No release or deployment is performed by CI.
 

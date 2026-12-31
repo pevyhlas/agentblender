@@ -60,6 +60,10 @@ abl daemon start                  # returns once a worker is warm
 abl mcp config --client claude    # or --client opencode; prints the entry, writes nothing
 ```
 
+For experimental.2 use manual startup. `abl daemon start` can delegate to a matching
+installed service. In that case use `abl daemon run` in another terminal on a stopped,
+isolated host. Leave existing services untouched.
+
 `abl mcp config` prints the client entry for the effective port, and for Claude Code the
 matching `claude mcp add --transport http agentblender <url>` command. AB does not write
 client configuration files itself.
