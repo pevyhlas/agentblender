@@ -39,6 +39,18 @@ public sealed partial class DaemonLifecycleTests
         Assert.Equal(1, (await RunAsync(["project", "check", "--request", file, "--json"])).Item1);
         request["revision"] = "unknown";
         Assert.True((await mcp.CallToolAsync("project_check", new Dictionary<string, object?> { ["request"] = request })).IsError);
+        await File.WriteAllTextAsync(file, request.ToJsonString());
+        var (invalid, output, failure) = await RunAsync(["project", "check", "--request", file, "--json"]);
+        Assert.Equal(2, invalid);
+        Assert.Empty(output);
+        var detail = JsonNode.Parse(failure)!;
+        Assert.Equal("bad_request", detail["kind"]!.GetValue<string>());
+        Assert.Contains("revision", detail["message"]!.GetValue<string>());
+        Assert.Contains("guide", detail["hint"]!.GetValue<string>());
+        File.Delete(file);
+        var (missing, _, unavailable) = await RunAsync(["project", "check", "--request", file, "--json"]);
+        Assert.Equal(2, missing);
+        Assert.Equal("input_unavailable", JsonNode.Parse(unavailable)!["kind"]!.GetValue<string>());
     }
 
     [Fact]

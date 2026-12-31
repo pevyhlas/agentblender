@@ -25,7 +25,8 @@ study. Only `version:1` and `tool:"abl"` are mandatory. Use UTF-8 JSON up to
 capability names have 1–80 ASCII letters, digits, dots, underscores or hyphens.
 
 CLI checks the local installation without contacting a daemon. Exit 0 means
-match, 1 means mismatch, 2 means invalid request. For REST or MCP, pass the
+match, 1 means mismatch, 2 means invalid or unreadable request. With `--json`,
+exit 2 writes `kind`, `message` and `hint` to stderr. For REST or MCP, pass the
 same object inline as `request` to `project_check` to check the **serving**
 build. Read `pass` and `problems` on each host. A mismatch is a completed
 assessment. The `revision` comes from Core build metadata; `unknown` never
@@ -41,9 +42,9 @@ Retain the original generation, descriptor digest, PNG `sha256` and
 and decode the pixels. For example, with AgentGraphicDesign experimental.6:
 
 ```sh
-abl delivery verify "$generation" --json > checked.json
-pin=$(jq -er 'select(.pass) | .handoff.sha256' checked.json)
-agd assets verify "$generation/payload/artifact.json" -f json
+abl delivery verify "$generation" --json > checked.json &&
+pin=$(jq -er 'select(.pass) | .handoff.sha256' checked.json) &&
+agd assets verify "$generation/payload/artifact.json" -f json &&
 agd design link "$generation/payload/still.png" --target icons.signal --expected "$pin" -o candidate
 ```
 

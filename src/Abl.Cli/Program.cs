@@ -299,6 +299,18 @@ catch (ConfigException ex)
     HostVerbs.WriteError(Console.Error, ex);
     return 1;
 }
+catch (Exception ex) when (op == "project_check" && args.Contains("--json") &&
+    ex is UsageException or AblException or IOException or UnauthorizedAccessException or ArgumentException or NotSupportedException)
+{
+    var error = ex switch
+    {
+        AblException validation => validation,
+        UsageException => new AblException("bad_request", ex.Message, "Use abl project check --request FILE --json."),
+        _ => new AblException("input_unavailable", "Cannot read project requirements.", "Check --request FILE and its permissions.")
+    };
+    Console.Error.WriteLine(JsonSerializer.Serialize(new { error.Kind, error.Message, error.Hint }, JsonSerializerOptions.Web));
+    return 2;
+}
 catch (UsageException ex)
 {
     Console.Error.WriteLine($"abl: {ex.Message}");
