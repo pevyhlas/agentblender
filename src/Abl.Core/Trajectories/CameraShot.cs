@@ -7,6 +7,17 @@ public sealed record CameraSample(int Frame, int Fps, CameraPose Pose);
 
 public static partial class RecipeStudy
 {
+    public const string ShotExample = """
+        {"version":1,"study":"watch","recipe":"scene","style":"inventory","review":true,"reuse":true,
+        "scene":{"geometry":{"block":{"shape":"box","size":[1.25,0.6,1.4]}},
+        "materials":{"teal":{"color":[0.05,0.45,0.38],"metallic":0.25}},
+        "objects":{"tower":{"geometry":"block","material":"teal","at":[0,0,0.2]}}},
+        "variants":[{"key":"reveal","lighting":"broad"}],
+        "shot":{"poses":{"left":{"at":[-3,-4,3],"scale":3.4},"right":{"at":[2,-4,2],"scale":2.5}},
+        "from":"left","to":"right","count":5,"fps":30,"curve":"smoothstep"},
+        "render":{"engine":"cycles_cpu","samples":4,"res":128}}
+        """;
+
     internal static readonly string CameraSource = Fragments("presets", "composition", "shot_camera");
 
     private static StudyRequest ExpandShot(StudyRequest request, out CameraSample[]? samples)
@@ -25,9 +36,19 @@ public static partial class RecipeStudy
         }
         if (!shot.Poses.TryGetValue(shot.From, out var from) || !shot.Poses.TryGetValue(shot.To, out var to))
             throw Invalid("shot.from and shot.to must refer to named poses with exact case");
-        if (shot.Count != 2 || shot.Fps is < 1 or > 60 || 48000 % shot.Fps != 0 || shot.Curve != "linear")
-            throw Invalid("shot: use two endpoints, linear, and an integral fps 1..60 dividing 48000");
-        samples = [new(0, shot.Fps, from), new(1, shot.Fps, to)];
+        if (shot.Count is < 2 or > 12 || shot.Fps is < 1 or > 60 || 48000 % shot.Fps != 0 ||
+            shot.Curve is not ("linear" or "smoothstep"))
+            throw Invalid("shot: use 2..12 frames, linear or smoothstep, and an integral fps 1..60 dividing 48000");
+        CameraPose At(int frame)
+        {
+            if (frame == 0) return from;
+            if (frame == shot.Count - 1) return to;
+            var t = (double)frame / (shot.Count - 1);
+            if (shot.Curve == "smoothstep") t = t * t * (3 - 2 * t);
+            double Mix(double a, double b) => a + (b - a) * t;
+            return new(from.At.Zip(to.At, Mix).ToArray(), Mix(from.Scale, to.Scale));
+        }
+        samples = Enumerable.Range(0, shot.Count).Select(i => new CameraSample(i, shot.Fps, At(i))).ToArray();
         return request with
         {
             Variants = samples.Select(s => template with

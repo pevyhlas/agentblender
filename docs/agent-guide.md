@@ -52,6 +52,36 @@ Stop on any failure. Inspect `candidate` before adopting a pin. The handoff
 establishes internal consistency only. Rights, source replay, visual approval
 and receiver admission remain independent.
 
+## Camera shots
+
+In experimental.10, take `shot` from `abl recipe guide --json` and save
+that complete example as `move.json`. Check `abl recipe study --request
+move.json --dry-run --json`. The same request works with `recipe_study`
+and the `abl-shot` Skill. Look for capability `study.shot`.
+
+Use one scene variant with a key of at most 44 characters, optional edits
+and one lighting preset. Omit `studio` and `view`. The shot names `from`
+and `to` in `poses` (1–32 case-sensitive keys). Each pose gives `at`
+in scene units (three numbers in −10..10, y at most −0.25) and orthographic
+`scale` (0.1..20). Aim stays at (0,0,0.2). Set `count` to 2–12 and `fps`
+to an integer 1–60 dividing 48000. Each sample starts at `frame / fps`
+seconds, includes one frame of exposure and keeps the seed and lighting.
+Position and scale interpolate between exact endpoints with `linear`
+(default) or `smoothstep`. For longer paths plan separate batches and
+trim any repeated join in the project. Inspect `index[].camera` and check
+the framing on the sheet. No scene animation or video encoder runs here.
+
+Remove `--dry-run` to render. With `review:true`, a complete batch gives
+`review.sequence` with `key`, `length` and zero-based `frames` (file and
+SHA-256). Copy the `review/` folder beside the project timeline. Use this
+object as a **draft** shot at `review.fps`. For production select each
+target such as `watch.reveal_f02` with the returned `expected` revision
+and `--out`. Require a passing verification, keep each complete generation
+and replace draft pins with verified generation-relative files under the
+timeline root. Confirm decoded pixels separately. Edits to timing or a
+pose require a new selection. Only local CPU drafts can reuse matching
+samples; deliveries and replay always run fresh.
+
 ## Review a study
 
 For `study.review` builds, run `abl recipe guide review` or read `abl-review`.

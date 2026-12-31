@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+Experimental.8–.10: [camera shots](docs/agent-guide.md#camera-shots)
+add named poses, ordered review sequences and linear or eased movement.
+Ordinary scene and relief studies retain their revisions. The camera
+recipe is embedded separately from the six unchanged worker modules.
+
 Experimental.7 adds opt-in [study review](docs/agent-guide.md#review-a-study)
 with variant keys, detached draft copies and verified selection pins.
 Existing study digests, worker files and delivery inventories stay unchanged.

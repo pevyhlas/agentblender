@@ -30,6 +30,10 @@ and why the browser-based MCP Inspector is rejected by design.
 
 ## Quick start
 
+For a camera move in experimental.10 source builds, start with
+[`abl recipe guide shot`](docs/agent-guide.md#camera-shots). Compare a
+short move under constant light and verify each selected frame separately.
+
 For a relief study, run `abl recipe guide --json` after setup. The
 [worked example](docs/agent-guide.md#named-relief-studies) compares three
 materials and freezes one named choice for delivery.

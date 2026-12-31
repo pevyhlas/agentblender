@@ -36,6 +36,25 @@ public sealed class ShotTests
     }
 
     [Fact]
+    public void SamplerUsesTheDeclaredCurveAndPreservesEndpointValues()
+    {
+        var demo = RecipeStudy.Parse(RecipeStudy.ShotExample);
+        var plan = RecipeStudy.Plan(demo);
+        Assert.Equal(5, plan.Index.Length);
+        Assert.Equal(-3 + 5 * .15625, plan.Index[1].Camera!.Pose.At[0]);
+        Assert.Equal(-.5, plan.Index[2].Camera!.Pose.At[0]);
+        Assert.Equal(2.5, plan.Index[4].Camera!.Pose.Scale);
+        var linear = RecipeStudy.Plan(demo with { Shot = demo.Shot! with { Curve = "linear" } });
+        Assert.Equal(-1.75, linear.Index[1].Camera!.Pose.At[0]);
+        Assert.NotEqual(plan.Revision, linear.Revision);
+        Assert.Throws<AblException>(() => RecipeStudy.Plan(demo with
+        {
+            Shot = demo.Shot! with { Count = 12 }, Render = new(Res: 512, Samples: 64)
+        }));
+        Assert.Throws<AblException>(() => RecipeStudy.Parse(RecipeStudy.ShotExample.Replace("\"reveal\"", "\"reveal\",\"view\":\"icon\"")));
+    }
+
+    [Fact]
     public void RefuseAmbiguousOrUnboundedShots()
     {
         void Invalid(CameraShot shot) => Assert.Throws<AblException>(() => RecipeStudy.Plan(_request with { Shot = shot }));
