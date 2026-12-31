@@ -67,8 +67,11 @@ or build from source. Experimental.2 covers manual daemon startup on Linux x64
 with Cycles CPU. Service installation remains unqualified. OptiX and macOS/Metal
 qualification remain open. No Windows daemon host, motion rendering or family delivery.
 See [named compositions](docs/agent-guide.md#named-compositions) for the experimental.2 workflow.
-On experimental.6, [check project requirements](docs/agent-guide.md#check-a-project)
-before starting a session. `abl recipe guide project` works offline.
+Before starting a session, see `abl recipe guide project` to
+[check project requirements](docs/agent-guide.md#check-a-project).
+On experimental.7, `abl recipe guide review` explains how to
+[compare study variants](docs/agent-guide.md#review-a-study).
+Both guides work offline.
 
 On the development branch, run `abl recipe guide` for offline topics. Start with
 [shared finishes and studio presets](docs/agent-guide.md#shared-appearance-library)

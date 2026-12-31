@@ -18,7 +18,7 @@ abl project check --request scene.requirements.json --json
 ```
 
 The v1 example requests `recipe.study`, `scene.assemblies` and `delivery.handoff`.
-Add `package` (for example `1.0.0-experimental.6`) and `revision` (40 lowercase
+Add `package` (for example `1.0.0-experimental.7`) and `revision` (40 lowercase
 hex digits) from independently approved pins. Commit this small file with the
 study. Only `version:1` and `tool:"abl"` are mandatory. Use UTF-8 JSON up to
 16 KiB, unique fields, and at most 32 distinct `requires` names. Package and
@@ -51,6 +51,48 @@ agd design link "$generation/payload/still.png" --target icons.signal --expected
 Stop on any failure. Inspect `candidate` before adopting a pin. The handoff
 establishes internal consistency only. Rights, source replay, visual approval
 and receiver admission remain independent.
+
+## Review a study
+
+For `study.review` builds, run `abl recipe guide review` or read `abl-review`.
+Set `review:true` inside a study on CLI, REST or MCP. Use the same key
+spelling across runs. Reordering rows preserves the comparison keys but
+invalidates an earlier choice. Enabling review leaves the revision unchanged.
+
+```sh
+abl recipe guide --json | jq '.assembly + {review:true}' > study.json
+abl recipe study --request study.json --dry-run --json
+abl recipe study --request study.json --json > result.json
+jq '.review' result.json
+```
+
+`review` v1 records the study revision, selection if requested and a
+`subjects` map. Each study has one size (`p128` for 128 × 128 px), one
+theme (`inventory`) and the variant keys as states. `captures` maps each
+`study.size.theme.state` to `{file,sha256}`. For example, look up
+`signal.p128.inventory.amber` by name even if it moves to another sheet cell.
+
+| Kind | Evidence and base directory |
+|---|---|
+| `plan` | Dry run. No images or session. |
+| `drafts` | Complete comparison. Resolve `review/vNN.png` from the directory of `batch.contactSheet`. `originalSha256` maps the same keys to original draft hashes. |
+| `frozen` | Selected trajectory without `out`. No image evidence. |
+| `delivery` | Only the selected state. Resolve the file from the verified generation root. Keep the matching `recipeSnapshotSha256` and the complete generation. |
+
+Preserve the two draft `review/` directories under separate project roots.
+For a compatible matrix viewer use the expected `subjects` and map the two
+`captures` objects to `reference` and `actual`. Comparing a chosen draft to
+a final still requires the selected subject and its single key on both sides.
+Compare under the same viewing conditions. The project decides whether a
+change was intended. Keep the original result and pin separately.
+
+The host reads up to 4 MiB per draft for up to twelve variants from the
+fixed RGBA8 sRGB studies. It drops ancillary metadata and writes canonical
+sRGB with unchanged compressed samples to a new directory. No extra render.
+On failure inspect progress and original drafts before retrying. Pins cover
+encoded bytes; the receiver must decode and check the pixels independently.
+Drafts carry no delivery or visual approval. Consumers pin only verified
+deliveries. No review fields or copies are produced by default.
 
 ## Reusable assemblies
 

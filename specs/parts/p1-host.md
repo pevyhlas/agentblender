@@ -15,6 +15,11 @@ stages deliveries (R-08, J-04), serves inspection (R-09) and emits telemetry (R-
 
 ### Installed studies
 
+P1.B-01: an opt-in study review names planned rows, complete draft captures
+or a single verified selection. Hosts normalize separate review copies of
+profiled draft PNGs in the batch directory. Pins describe encoded bytes.
+No new render or worker operation. Test: `StudyReviewTests`.
+
 Project setup (P1.B-01) compares exact package, source revision and capability
 requirements against the executing host, without opening sessions. Consumer
 setup previously inspected assembly bytes to distinguish same-version builds.

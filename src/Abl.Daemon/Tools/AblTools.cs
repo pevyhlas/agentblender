@@ -235,7 +235,7 @@ public sealed class AblTools(
     [McpServerTool(Name = "recipe_study")]
     [Description("Compare relief or scene variants. Send study, recipe, style=inventory, variants, render. For scene include geometry, materials and objects in scene, optional edits per variant and reuse:true for CPU drafts. Inline library v1 shares materials, geometry, studios and assemblies; see abl-library and abl-assembly. Use dryRun to inspect impact, select and expected to freeze. Optional out delivers it.")]
     public Task<IEnumerable<ContentBlock>> RecipeStudyTool(
-        [Description("1..12 variants; material brass/clay/slate/plain, view icon/study/raised, lighting soft/raking/broad, profile rounded/cut/low. Render 32..512 px, 1..64 samples, <=67108864 pixel samples.")] JsonElement request,
+        [Description("1..12 variants; material brass/clay/slate/plain, view icon/study/raised, lighting soft/raking/broad, profile rounded/cut/low. Render 32..512 px, 1..64 samples, <=67108864 pixel samples. Use review:true for labelled PNG pins; see abl-review.")] JsonElement request,
         string? @out = null, CancellationToken ct = default) =>
         Guard<IEnumerable<ContentBlock>>("recipe_study", null, null, async () =>
         {
