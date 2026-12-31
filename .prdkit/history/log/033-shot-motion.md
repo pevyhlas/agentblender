@@ -1,0 +1,1 @@
+- 2026-12-31 033-shot-motion: Sample camera shots and verify selected stills — 033-shot-motion, P1, P4 — CPU study and replay passed; GPU unknown — #36 · **Tags**: camera, motion
