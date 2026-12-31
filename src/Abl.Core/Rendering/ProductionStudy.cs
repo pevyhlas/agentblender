@@ -6,6 +6,7 @@ public sealed record VariantMeasurement(int Index, int Column, int Row, int Widt
 {
     // Cycles can vary its sampling seed per frame. The worker only sets the base value.
     public int? ConfiguredBaseSeed => Engine is "cycles_cpu" or "cycles_gpu" ? RequestedSeed : null;
+    public bool Reused { get; init; }
 }
 
 /// <summary>One variant or failed attempt. Null observations stay outside their respective denominators.</summary>

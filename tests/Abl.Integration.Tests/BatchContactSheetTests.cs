@@ -9,6 +9,52 @@ namespace Abl.Integration.Tests;
 public class BatchContactSheetTests(BlenderFixture fixture)
 {
     [Fact]
+    public async Task CompositionReusesOnlyUnchangedDraftsAndShipsFreshReplay()
+    {
+        if (!fixture.BlenderAvailable) return;
+        using var limit = new CancellationTokenSource(TimeSpan.FromMinutes(3));
+        Task<StudyResult> Run(StudyRequest study, string? output = null) => RecipeStudy.RunAsync(study, output,
+            fixture.Sessions, fixture.Trajectories, fixture.Deliveries, limit.Token);
+        var request = RecipeStudy.Parse(RecipeStudy.SceneExample) with { Reuse = true, Render = new(Res: 64, Samples: 1) };
+        var first = (await Run(request)).Batch!;
+        Assert.All(first.Variants, v => Assert.False(v.Reused));
+        File.WriteAllBytes(first.Renders[0], [1]);
+        request.Variants[1] = request.Variants[1] with { Lighting = "raking" };
+        var second = await Run(request);
+        Assert.True(second.Batch!.Variants[0].Reused);
+        Assert.Null(second.Batch.Variants[0].DurationMs);
+        Assert.False(second.Batch.Variants[1].Reused);
+        var cold = (await Run(request with { Reuse = false })).Batch!;
+        for (int i = 0; i < 2; i++)
+            Assert.Equal(PngSampleFixture.Decode(File.ReadAllBytes(cold.Renders[i]), 64, 64),
+                PngSampleFixture.Decode(File.ReadAllBytes(second.Batch.Renders[i]), 64, 64));
+        var chosen = await Run(request with { Select = "beacon.amber", Expected = second.Revision },
+            Path.Combine(fixture.Root, "composed"));
+        Assert.True(chosen.Verification!.Pass);
+        Assert.Equal(PngSampleFixture.Decode(File.ReadAllBytes(cold.Renders[1]), 64, 64),
+            PngSampleFixture.Decode(File.ReadAllBytes(chosen.Delivery!.Images[0]), 64, 64));
+        var fresh = new BlenderFixture();
+        await fresh.InitializeAsync();
+        try
+        {
+            fresh.Trajectories.Import(Path.Combine(chosen.Delivery.ReplaySourceDir, chosen.Artifact!));
+            Assert.True((await fresh.Trajectories.ReplayAsync(chosen.Artifact!, limit.Token)).Pass);
+        }
+        finally { await fresh.DisposeAsync(); }
+        var frozen = fixture.Store.GetFrozen(chosen.Artifact!)!.Ops.Single();
+        var mismatch = frozen.Script.Replace("ortho_scale = camera[1]", "ortho_scale = camera[1] + 1");
+        Assert.NotEqual(frozen.Script, mismatch);
+        var session = await fixture.Sessions.OpenAsync("studio-mismatch", limit.Token);
+        try
+        {
+            var error = await Assert.ThrowsAsync<Core.AblException>(() =>
+                fixture.Sessions.ExecAsync(session.Id, mismatch, frozen.Params, limit.Token));
+            Assert.Contains("camera framing", error.Message);
+        }
+        finally { await fixture.Sessions.CloseAsync(session.Id); }
+    }
+
+    [Fact]
     public async Task AnimatedCyclesFramesReportOnlyTheConfiguredBaseSeed()
     {
         if (!fixture.BlenderAvailable) return;

@@ -60,12 +60,53 @@ abl daemon start                  # returns once a worker is warm
 abl mcp config --client claude    # or --client opencode; prints the entry, writes nothing
 ```
 
+For experimental.2 use manual startup. `abl daemon start` can delegate to a matching
+installed service. In that case use `abl daemon run` in another terminal on a stopped,
+isolated host. Leave existing services untouched.
+
 `abl mcp config` prints the client entry for the effective port, and for Claude Code the
 matching `claude mcp add --transport http agentblender <url>` command. AB does not write
 client configuration files itself.
 
 Every MCP tool also exists as a REST route (`POST /api/ops/<op>`) and an `abl` verb, with the
 same arguments and results.
+
+## Named compositions
+
+From an isolated installation, run `abl doctor --quick --json` and check `worker.files`
+and Blender discovery. For the live sample, use your own daemon and a fresh output directory.
+
+```sh
+abl recipe guide --json | jq '.scene + {reuse:true}' > beacon.json
+abl recipe study --request beacon.json --dry-run --json
+abl recipe study --request beacon.json --json > sheet.json
+jq '.batch.contactSheet, .batch.variants' sheet.json
+```
+
+Inspect the sheet. To choose amber, preserve the exact request and revision:
+
+```sh
+jq --arg expected "$(jq -r .revision sheet.json)" '. + {expected:$expected,select:"beacon.amber"}' beacon.json > choice.json
+abl recipe study --request choice.json --out delivered --json
+```
+
+MCP and REST use `recipe_study` with the same `request` object and optional sibling `out`.
+`scene` is a data description: 1–32 reusable `geometry` entries (`box`, `sphere`, `cylinder`,
+`cone`, full XYZ `size` in 0.001–10 scene units), 1–32 `materials` (linear RGB `color`,
+`metallic`, `roughness` in 0–1) and 1–32 `objects`. Supply a translation `at`, optional
+XYZ Euler `rotation` in degrees (±360), and one optional `group` translation or `relativeTo`
+object. Offsets add in world axes; rotation stays local. Both authored and resolved
+coordinates must be within ±10. Object keys are unique and case sensitive.
+
+On each variant choose `view` and `lighting` as below. `edits` replace the material,
+position or rotation of a named `target` before placement. A moved parent moves its
+dependents. The inventory studio is fixed; check clipping and orientation visually.
+Lower `render.res` and `samples` for drafts. Any study edit invalidates the choice.
+An opt-in `reuse:true` keeps up to 16 local CPU previews of at most 2 MiB each per
+daemon. Hits still execute the scene and rebuild the sheet; the row reports `reused:true`
+and a null duration. Compare decoded pixels; Blender can vary PNG metadata. Disable
+reuse for a cold render. GPU and desktop rendering, replay and delivery bypass this cache.
+The portable consumer boundary remains the [verified still payload](still-delivery.md).
 
 ## Named relief studies
 
@@ -102,7 +143,11 @@ or plain), optional `view` (icon, study, raised), `lighting` (soft, raking,
 broad) and `profile` (rounded, cut, low). The first option is the default for
 each optional field. `render:{}` uses cycles_cpu, seed 7, 8 samples and 256px.
 Allow cycles_cpu or cycles_gpu, 32–512px, 1–64 samples and at most 67,108,864
-pixel samples across rows. The request is limited to 16 KiB.
+pixel samples across rows. Both recipes have a 16 KiB request limit. Comparisons reserve
+208 bytes for a compact selection, revision and dry-run flag. Keep the compact study
+itself within 16,176 bytes and use `jq -c` for large studies. Scene variants have no
+relief profile. Each scene checks the actual transforms, shader inputs, camera framing
+and area light before rendering. Dry runs report planned settings only.
 
 `index` uses zero-based coordinates and reports departures from the preset.
 Dry runs lack scene evidence. Live runs check the scene before rendering.

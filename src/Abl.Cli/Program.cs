@@ -33,7 +33,8 @@ if (args is ["recipe", "guide"])
 }
 if (args is ["recipe", "guide", "--json"])
 {
-    Console.WriteLine(JsonSerializer.Serialize(new { skills = RecipeStudy.Guide, example = JsonNode.Parse(RecipeStudy.Example) }));
+    Console.WriteLine(JsonSerializer.Serialize(new { skills = RecipeStudy.Guide, example = JsonNode.Parse(RecipeStudy.Example),
+        scene = JsonNode.Parse(RecipeStudy.SceneExample) }));
     return 0;
 }
 if (args is ["--version", "--json"])

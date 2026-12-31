@@ -37,6 +37,10 @@ materials and freezes one named choice for delivery.
 Install **.NET SDK 10.0.113** and **Blender 5.2.1 LTS** separately. Point `ABL_BLENDER` at the
 Blender executable, or put `blender` on `PATH`. AgentBlender never downloads or bundles Blender.
 
+Use a fresh host with no matching service. `abl daemon start` can delegate to an
+installed service. For a stopped, isolated host use `abl daemon run` in a separate
+terminal to run the daemon in the foreground. Leave existing services untouched.
+
 ```bash
 git clone https://github.com/pevyhlas/agentblender.git
 cd agentblender
@@ -58,9 +62,11 @@ Keep the daemon on loopback. See [security](SECURITY.md).
 
 ## Status
 
-**Experimental; build from source.** Linux x64 is qualified. macOS/Metal qualification is open;
-no Windows daemon host, motion rendering or family delivery. The 1.0.0-experimental.1
-candidate keeps experimental API and format guarantees.
+**Experimental.** [Download the prereleases](https://github.com/pevyhlas/agentblender/releases)
+or build from source. Experimental.2 covers manual daemon startup on Linux x64
+with Cycles CPU. Service installation remains unqualified. OptiX and macOS/Metal
+qualification remain open. No Windows daemon host, motion rendering or family delivery.
+See [named compositions](docs/agent-guide.md#named-compositions) for the experimental.2 workflow.
 See [readiness and roadmap](docs/public-readiness.md), [changelog](CHANGELOG.md) and
 [operation reference](docs/public-surface.md).
 

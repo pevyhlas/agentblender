@@ -1,5 +1,16 @@
 # Named recipe studies
 
+## Portable compositions
+
+Owner, 31 December 2026: “p0 will be executed outside of here, lets continue with P1, P2 and P3 - lets do all of those and then do another release”.
+P1 resolves named geometry, finishes, groups and relative placements, then applies
+bounded variant edits. The P3 fragment receives data only through the existing parameter
+channel. The exact fragment and resolved row freeze together. Invalid or cyclic references
+fail before a session opens. P4 may reuse only local CPU previews of the embedded
+composition with matching producer, settings and effective inputs, under a fixed memory
+cap. Timings distinguish reuse from rendering. GPU, arbitrary scripts, replay and delivery
+always execute. See the [replacement test](#replacement-test) for the producer boundary.
+
 R-14, change 027-recipe-authoring. Save the keyed study and choice beside the
 producer sources in the project (IN-9ae6131b86b3 r1, project). Consumer references
 pin only the delivered artwork. Existing bundles and deliveries stay independent.
