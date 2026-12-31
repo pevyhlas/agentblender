@@ -45,12 +45,12 @@ Exercise matching and stale pins, unknown revision, invalid input, transport par
 
 | Item | Proves | Check | Attempts | Result |
 |------|--------|-------|----------|--------|
-| A1 | R-01, R-11, P1.B-01 | Project requirements and parity tests | 0 | NOT_RUN |
-| A2 | R-08, P1.B-26 | Delivery verification and tamper controls | 0 | NOT_RUN |
-| A3 | Q-02, R-11 | Install, Skill and isolated CPU handoff | 0 | NOT_RUN |
+| A1 | R-01, R-11, P1.B-01 | ProjectCheckTests and real CLI/REST/MCP parity, Linux x64 | 2 | PASS |
+| A2 | R-08, P1.B-26 | DeliveryVerifyTests and independent AGD receiver tamper control | 1 | PASS |
+| A3 | Q-02, R-11 | Installed 8055f48, six Skills, Blender 5.2.1 CPU, one of two drafts reused, verified 128px handoff | 1 | PASS |
 
 ## State
 
-**Step**: design
-**Waiting on**: independent design review
-**Next**: Start with A1, then verify an intact still and its altered copy. Branch 031-project-check; constitution allows branch publication and gated integration only. No release or live rollout. No holds found.
+**Step**: review
+**Waiting on**: exact-head independent review and required CI
+**Next**: PR #34. Independent design passed at 05bd630. Test discovery count corrected; full rerun passed including doctor. No release or live rollout. No holds found.
