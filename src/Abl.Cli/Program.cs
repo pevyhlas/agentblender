@@ -30,7 +30,7 @@ if (args is ["recipe", "guide", var topic] && topic != "--json")
 {
     if (!RecipeStudy.Guide.TryGetValue("abl-" + topic, out var guide))
     {
-        Console.Error.WriteLine("Use abl recipe guide with study, library, select or deliver.");
+        Console.Error.WriteLine("Use abl recipe guide with study, library, assembly, select or deliver.");
         return 2;
     }
     Console.WriteLine(guide);
@@ -46,6 +46,7 @@ if (args is ["recipe", "guide", "--json"])
 {
     Console.WriteLine(JsonSerializer.Serialize(new { skills = RecipeStudy.Guide, example = JsonNode.Parse(RecipeStudy.Example),
         scene = JsonNode.Parse(RecipeStudy.SceneExample), library = JsonNode.Parse(RecipeStudy.LibraryExample),
+        assembly = JsonNode.Parse(RecipeStudy.AssemblyExample),
         capabilities = new { materials = new[] { "linear RGB", "metallic", "roughness" }, studio = new[] { "view", "lighting" },
             unsupported = new[] { "shader graphs", "textures", "custom lights" } } }));
     return 0;

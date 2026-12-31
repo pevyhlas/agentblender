@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+Compose reusable object assemblies. Inspect property impact after per-instance
+edits with `abl recipe guide assembly`. Requests without assemblies or instances
+keep their existing revisions. The worker and replay format are unchanged.
+
+## 1.0.0-experimental.3 — 2026-12-31
+
 Share geometry, finishes and studios across scene studies. Inspect variant
 impact before rendering. Run `abl recipe guide library` for an offline example.
 Existing experimental.2 studies without a library retain their revisions.

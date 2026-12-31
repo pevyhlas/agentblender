@@ -41,6 +41,8 @@ public static partial class RecipeStudy
         """;
     public static readonly IReadOnlyDictionary<string, string> Guide = new Dictionary<string, string>
     {
+        ["abl-assembly"] = "Place reusable groups of parts in a scene. Send recipe_study with dryRun:true and request: " + AssemblyExample +
+            " Target instance.part (48 characters total). Edit at in local coordinates. Read impact[\"assemblies.beacon.objects.lamp.at\"] for the rows using the default offset across all copies. Limit 32 parts in definitions and 32 after expansion. Compare again after any edit before selecting.",
         ["abl-library"] = "Reuse project materials, geometry and studio presets across scene studies. Send recipe_study with dryRun:true and this inline request: " + LibraryExample +
             " Read impact by case-sensitive key, e.g. materials.jade. Values are zero-based positions in index; read index[i].target. An empty list means unused. Omit view and lighting when using studio. Resolve duplicate names in the project; never shadow. After a library edit, compare again, then select with the new revision. Require verification.pass on delivery.",
         ["abl-study"] = "Compare relief finishes with recipe_study. Send request: " + Example +
@@ -116,8 +118,13 @@ public static partial class RecipeStudy
         if (request.Version != 1 || request.Recipe != (request.Scene == null ? "relief" : "scene") ||
             request.Style != "inventory" || !Key().IsMatch(request.Study))
             throw Invalid("expected version 1, recipe relief or scene with scene data, style inventory and a simple study key");
-        var scene = effective = Merge(request.Scene, request.Library);
-        if (scene != null) Validate(scene);
+        var scene = Merge(request.Scene, request.Library);
+        if (scene != null)
+        {
+            scene = Expand(scene, request.Library?.Assemblies);
+            Validate(scene);
+        }
+        effective = scene;
         if (request.Reuse && (request.Scene == null || request.Render.Engine != "cycles_cpu"))
             throw Invalid("reuse requires a CPU composition");
         var r = request.Render;

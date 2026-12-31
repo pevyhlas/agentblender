@@ -1,5 +1,6 @@
 using System.Text.Json;
 using System.Text.Json.Nodes;
+using System.Text.Json.Serialization;
 
 namespace Abl.Core.Trajectories;
 
@@ -9,7 +10,8 @@ public sealed record Part(string Geometry, string Material, double[] At, string?
     string? Group = null, double[]? Rotation = null);
 public sealed record PartEdit(string Target, string? Material = null, double[]? At = null, double[]? Rotation = null);
 public sealed record Composition(Dictionary<string, Geometry> Geometry, Dictionary<string, Finish> Materials,
-    Dictionary<string, Part> Objects, Dictionary<string, double[]>? Groups = null);
+    Dictionary<string, Part> Objects, Dictionary<string, double[]>? Groups = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] Dictionary<string, SceneInstance>? Instances = null);
 
 public static partial class RecipeStudy
 {
@@ -41,7 +43,6 @@ public static partial class RecipeStudy
     {
         Names(scene.Geometry, "geometry");
         Names(scene.Materials, "materials");
-        Names(scene.Objects, "objects");
         if (scene.Groups != null)
         {
             Names(scene.Groups, "groups");
@@ -72,7 +73,7 @@ public static partial class RecipeStudy
             var path = $"{context}.edits[{i}]";
             var edit = changes[i] ?? throw Invalid($"{path}: expected an edit object");
             if (!parts.TryGetValue(edit.Target, out var part))
-                throw Invalid($"{path}.target: use an exact scene.objects key");
+                throw Invalid($"{path}.target: use an exact scene.objects key or instance.part");
             if (!seen.Add(edit.Target)) throw Invalid($"{path}.target: combine changes to this object in one edit");
             if (edit.Material == null && edit.At == null && edit.Rotation == null)
                 throw Invalid($"{path}: supply material, at or rotation");
@@ -99,6 +100,7 @@ public static partial class RecipeStudy
                     throw Invalid($"{key}: use one known group or relativeTo");
             }
             else if (part.RelativeTo != null) origin = Position(part.RelativeTo);
+            else if (key.IndexOf('.') is var dot && dot > 0) origin = scene.Instances![key[..dot]].At;
             var result = origin.Zip(part.At, (a, b) => a + b).ToArray();
             Vector(result, $"{context}: resolved position of {key}");
             visiting.Remove(key);
