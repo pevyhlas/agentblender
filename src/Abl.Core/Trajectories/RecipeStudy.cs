@@ -10,18 +10,20 @@ using Abl.Core.Sessions;
 
 namespace Abl.Core.Trajectories;
 
-public sealed record StudyVariant(string Key, string Material, string View = "icon",
-    string Lighting = "soft", string Profile = "rounded");
+public sealed record StudyVariant(string Key, string? Material = null, string View = "icon",
+    string Lighting = "soft", string Profile = "rounded", PartEdit[]? Edits = null);
 public sealed record StudyRender(string Engine = "cycles_cpu", int Seed = 7, int Samples = 8, int Res = 256);
 public sealed record StudyRequest(string Study, string Recipe, string Style, StudyVariant[] Variants,
-    StudyRender Render, string? Select = null, string? Expected = null, bool DryRun = false, int Version = 1);
+    StudyRender Render, string? Select = null, string? Expected = null, bool DryRun = false, int Version = 1,
+    Composition? Scene = null, bool Reuse = false);
 public sealed record StudyRow(string Target, int Row, int Column, StudyVariant Settings, string[] Deviations);
 public sealed record StudyProgress(string[] Completed, string Artifact, string? LastCheckpoint, string Output);
 public sealed record StudyResult(string Revision, string RecipeVersion, StudyRender Render, StudyRow[] Index,
     string? Selection, string? Artifact = null, string? Checkpoint = null, BatchResult? Batch = null,
     DeliveryExportResult? Delivery = null, DeliveryVerifyResult? Verification = null)
 {
-    public string Evidence => Artifact == null ? "missing: dry run" :
+    public string Evidence => Artifact == null ? "missing: dry run" : Index[0].Settings.Material == null ?
+        "Procedural primitives, transforms, linear finishes and orthographic studio. Framing and artistic fit require review." :
         "Checked before rendering: orthographic scale, camera and light position, light energy and size, finish inputs and relief thickness. Standard sRGB. Silhouette and artistic fit require review.";
 }
 
@@ -36,7 +38,7 @@ public static partial class RecipeStudy
     {
         ["abl-study"] = "Compare relief finishes with recipe_study. Send request: " + Example +
             " Use dryRun:true to inspect settings. Choose 1..12 variants; material brass/clay/slate/plain, view icon/study/raised, lighting soft/raking/broad, profile rounded/cut/low. Use 32..512 px, 1..64 samples, up to 67108864 pixel samples. Stop when one target has a clear silhouette at the intended size and fits the set.",
-        ["abl-select"] = "Keep the original request in the project. Set select to a target such as shield.cool and expected to the returned revision. Run recipe_study again. Review any preset deviations. A stale revision requires a new comparison.",
+        ["abl-select"] = "Keep the original request in the project. Set select to a target such as shield.cool and expected to the returned revision. Run recipe_study again. Review any preset deviations. A stale revision requires a new comparison. Compose named primitives with recipe scene. Set reuse:true for local CPU draft sheets. " + SceneExample,
         ["abl-deliver"] = "Call recipe_study with the selected request and a separate out directory. Retain the completed generation including replay-source. Check verification.pass. Receiver decoding and visual approval remain separate."
     };
 
@@ -53,8 +55,9 @@ public static partial class RecipeStudy
     [GeneratedRegex(@"\A[A-Za-z_][A-Za-z0-9_-]{0,47}\z")]
     private static partial Regex Key();
 
-    private static readonly string Source = string.Join("\n\n",
-        new[] { "relief", "presets", "studio", "tile", "study_evidence" }.Select(name =>
+    private static readonly string Source = Fragments("relief", "presets", "studio", "tile", "study_evidence");
+    private static string Fragments(params string[] names) => string.Join("\n\n",
+        names.Select(name =>
         {
             using var reader = new StreamReader(typeof(RecipeStudy).Assembly.GetManifestResourceStream($"Recipe.{name}.py")!);
             return reader.ReadToEnd().ReplaceLineEndings("\n");
@@ -79,8 +82,12 @@ public static partial class RecipeStudy
 
     public static StudyResult Plan(StudyRequest request)
     {
-        if (request.Version != 1 || request.Recipe != "relief" || request.Style != "inventory" || !Key().IsMatch(request.Study))
-            throw Invalid("expected version 1, recipe relief, style inventory and a simple study key");
+        if (request.Version != 1 || request.Recipe != (request.Scene == null ? "relief" : "scene") ||
+            request.Style != "inventory" || !Key().IsMatch(request.Study))
+            throw Invalid("expected version 1, recipe relief or scene with scene data, style inventory and a simple study key");
+        if (request.Scene != null) Validate(request.Scene);
+        if (request.Reuse && (request.Scene == null || request.Render.Engine != "cycles_cpu"))
+            throw Invalid("reuse requires a CPU composition");
         var r = request.Render;
         if (request.Variants.Length is < 1 or > 12 || r.Engine is not ("cycles_cpu" or "cycles_gpu") ||
             r.Samples is < 1 or > 64 || r.Res is < 32 or > 512 ||
@@ -91,7 +98,13 @@ public static partial class RecipeStudy
         var index = request.Variants.Select((v, i) =>
         {
             if (v is null || !Key().IsMatch(v.Key) || !seen.Add(v.Key)) throw Invalid($"variants[{i}]: expected a unique key");
-            if (v.Material is not ("brass" or "clay" or "slate" or "plain")) throw Invalid($"variants[{i}].material: brass, clay, slate or plain");
+            if (request.Scene != null)
+            {
+                if (v.Material != null || v.Profile != "rounded") throw Invalid("scene variants use edits, view and lighting");
+                Resolve(request.Scene, v.Edits ?? []);
+            }
+            else if (v.Edits != null || v.Material is not ("brass" or "clay" or "slate" or "plain"))
+                throw Invalid($"variants[{i}].material: brass, clay, slate or plain");
             if (v.View is not ("study" or "icon" or "raised")) throw Invalid($"variants[{i}].view: study, icon or raised");
             if (v.Lighting is not ("soft" or "raking" or "broad")) throw Invalid($"variants[{i}].lighting: soft, raking or broad");
             if (v.Profile is not ("rounded" or "cut" or "low")) throw Invalid($"variants[{i}].profile: rounded, cut or low");
@@ -102,8 +115,8 @@ public static partial class RecipeStudy
             if (v.Material == "plain") deviations.Add("material");
             return new StudyRow($"{request.Study}.{v.Key}", i / 3, i % 3, v, [.. deviations]);
         }).ToArray();
-        var version = Digest(Source);
-        var revision = Digest(version + JsonSerializer.Serialize(request with { Select = null, Expected = null, DryRun = false }, Strict));
+        var version = Digest(request.Scene == null ? Source : CompositionSource);
+        var revision = Digest(version + JsonSerializer.Serialize(request with { Select = null, Expected = null, DryRun = false, Reuse = false }, Strict));
         if (request.Select != null && !index.Any(row => row.Target == request.Select)) throw Invalid("unknown selection target");
         if (request.Select != null && request.Expected == null || request.Expected != null && request.Expected != revision)
             throw Invalid("missing or stale study revision; inspect the sheet again");
@@ -122,6 +135,11 @@ public static partial class RecipeStudy
         TrajectoryService trajectories, DeliveryService delivery, CancellationToken ct, Func<StudyProgress, Task>? progress = null)
     {
         var plan = Plan(request);
+        JsonObject Bind(StudyRow item) => request.Scene == null ? Parameters(item) : new()
+        {
+            ["view"] = item.Settings.View, ["lighting"] = item.Settings.Lighting,
+            ["parts"] = Resolve(request.Scene, item.Settings.Edits ?? [])
+        };
         if (output != null && (string.IsNullOrWhiteSpace(output) || plan.Selection == null))
             throw Invalid("out requires a selected study and a directory");
         if (request.DryRun) return plan;
@@ -136,7 +154,7 @@ public static partial class RecipeStudy
         {
             try
             {
-                var execution = await sessions.ExecAsync(session.Id, Source, Parameters(row), ct);
+                var execution = await sessions.ExecAsync(session.Id, request.Scene == null ? Source : CompositionSource, Bind(row), ct);
                 plan = plan with { Checkpoint = execution.Checkpoint };
                 trajectories.Freeze(session.Id, name, null, null);
                 plan = plan with { Artifact = name };
@@ -144,14 +162,14 @@ public static partial class RecipeStudy
             finally { await sessions.CloseAsync(session.Id); }
             if (plan.Selection == null)
             {
-                var batch = await trajectories.BatchAsync(name, plan.Index.Select(Parameters).ToArray(),
+                var batch = await trajectories.BatchAsync(name, plan.Index.Select(Bind).ToArray(),
                     r.Res, 3, r.Engine, ct, samples: r.Samples, seed: r.Seed, progress: n =>
                     {
                         completed = n;
                         return progress?.Invoke(new(plan.Index.Take(n).Select(x => x.Target).ToArray(),
                             name, plan.Checkpoint, directory!)) ?? Task.CompletedTask;
                     },
-                    outputDirectory: dir => directory = dir);
+                    outputDirectory: dir => directory = dir, reuseComposition: request.Reuse);
                 return plan with { Batch = batch };
             }
             if (output == null) return plan;

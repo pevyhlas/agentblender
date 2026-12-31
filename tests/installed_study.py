@@ -39,6 +39,8 @@ info = call("server/discover")
 assert "io.modelcontextprotocol/skills" in info["capabilities"]["extensions"]
 skills = call("skills/list")["skills"]
 assert len(skills) == 3
+scene = call("tools/call", name="recipe_study", arguments={"request": dict(guide["scene"], dryRun=True)})
+assert not scene.get("isError") and "beacon.amber" in scene["content"][0]["text"]
 for skill in skills:
     uri = skill["uri"]
     manifest = call("skills/get", uri=uri)

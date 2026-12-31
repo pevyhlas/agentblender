@@ -5,6 +5,29 @@ namespace Abl.Core.Tests;
 
 public class RecipeStudyTests
 {
+    [Theory]
+    [InlineData("\"foot\":{", "\"lamp\":{")]
+    [InlineData("\"relativeTo\":\"foot\"", "\"relativeTo\":\"lamp\"")]
+    [InlineData("\"target\":\"lamp\"", "\"target\":\"LIGHT\"")]
+    [InlineData("\"sphere\"", "\"unknown\"")]
+    [InlineData("0.65", "1.1")]
+    [InlineData("[0,0,0.5]", "[0,0,11]")]
+    [InlineData("\"group\":\"stand\"", "\"group\":\"missing\"")]
+    [InlineData("\"geometry\":\"lens\"", "\"geometry\":\"missing\"")]
+    public void InvalidCompositionsRefusedBeforeAllocation(string from, string to) =>
+        Assert.Throws<AblException>(() => RecipeStudy.Plan(RecipeStudy.Parse(RecipeStudy.SceneExample.Replace(from, to))));
+
+    [Fact]
+    public void WholeSceneBindsSelectionButCachePolicyDoesNot()
+    {
+        var study = RecipeStudy.Parse(RecipeStudy.SceneExample);
+        var revision = RecipeStudy.Plan(study).Revision;
+        var chosen = study with { Select = "beacon.amber", Expected = revision, Reuse = true };
+        Assert.Equal(revision, RecipeStudy.Plan(chosen).Revision);
+        study.Scene!.Groups!["stand"][0] = .25;
+        Assert.Throws<AblException>(() => RecipeStudy.Plan(chosen));
+    }
+
     [Fact]
     public void KeysAndRevisionBindTheActualRecipeAndSettings()
     {

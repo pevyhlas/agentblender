@@ -15,13 +15,10 @@ are separate claims.
 - Public Product-Kit **3.14.1**, vendored with manifest integrity and upstream attribution.
 - Reference SDK **10.0.113**; later SDK bands remain a contributor convenience, not CI evidence.
 
-The baseline main run passed all four lanes:
-[GitHub Actions](https://github.com/pevyhlas/agentblender/actions/runs/39886672614).
-That run precedes this maintenance and does not qualify it. Maintenance exact-head CI is
-**pending**: the current GitHub App credential cannot push to this repository (403). No PR
-or release is claimed; restore repository access, publish the branch and run required CI.
+The [first experimental bundle](https://github.com/pevyhlas/agentblender/releases/tag/v1.0.0-experimental.1)
+was published for Linux x64 with Cycles CPU. OptiX qualification remains open.
 
-## Before a public packaged release
+## Qualification and distribution
 
 [PR 7](https://github.com/pevyhlas/agentblender/pull/7) closed the baseline
 launcher bind, child environment and tracked packaging findings, as recorded
@@ -30,14 +27,13 @@ regressions and package smoke checks in each candidate's evidence.
 
 | Priority | Remaining work | Authority / source |
 |---|---|---|
-| Required | Finish the shared path-trust hardening, delivery support-status provenance and service/test carry-overs | [Change 008](../specs/changes/008-agent-operability.md), T021, T040, T056 and service tasks |
+| Regression checks | Retain shared path checks, support-status provenance and service tests | [Change 008](../specs/changes/008-agent-operability.md), T021, T040, T056 |
 | Required for macOS claims | Fresh-setup and Metal qualification on real Apple silicon with Blender 5.2.x | [Change 008](../specs/changes/008-agent-operability.md) T074; [change 009](../specs/changes/009-metal-gpu.md) T032–T034 |
 | Release decision | Choose the exact qualified source/version and authorize its public tag, release and checksummed bundle | Maintainer; [inbox](../specs/inbox.md#first-public-release) |
 | CI decision | Decide whether the now-green hosted Blender lane becomes required; macOS stays advisory until qualification | Maintainer; [CI inbox](../specs/inbox.md#hosted-blender-lane-and-optix-coverage) |
 | Interop follow-up | Requalify the receiver against AGD's next public package hashes | [Receiver inbox](../specs/inbox.md#receiver-qualification-against-agds-public-release) |
 
-Linux-only packaging could be a separately scoped maintainer decision; this checklist does
-not turn unfinished macOS qualification into support, or silently drop change 008's acceptance.
+The Linux release leaves change 008's macOS acceptance open.
 Live desktop rollout remains separately owner-gated. No release or deployment is performed by CI.
 
 ## Public-data hygiene

@@ -58,9 +58,10 @@ Keep the daemon on loopback. See [security](SECURITY.md).
 
 ## Status
 
-**Experimental; build from source.** Linux x64 is qualified. macOS/Metal qualification is open;
-no Windows daemon host, motion rendering or family delivery. The 1.0.0-experimental.1
-candidate keeps experimental API and format guarantees.
+**Experimental.** [Download the prereleases](https://github.com/pevyhlas/agentblender/releases)
+or build from source. Linux x64 with Cycles CPU is qualified. OptiX and macOS/Metal
+qualification remain open. No Windows daemon host, motion rendering or family delivery.
+See [named compositions](docs/agent-guide.md#named-compositions) for the experimental.2 workflow.
 See [readiness and roadmap](docs/public-readiness.md), [changelog](CHANGELOG.md) and
 [operation reference](docs/public-surface.md).
 

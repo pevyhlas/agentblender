@@ -67,6 +67,43 @@ client configuration files itself.
 Every MCP tool also exists as a REST route (`POST /api/ops/<op>`) and an `abl` verb, with the
 same arguments and results.
 
+## Named compositions
+
+From an isolated installation, run `abl doctor --quick --json` and check `worker.files`
+and Blender discovery. For the live sample, use your own daemon and a fresh output directory.
+
+```sh
+abl recipe guide --json | jq '.scene + {reuse:true}' > beacon.json
+abl recipe study --request beacon.json --dry-run --json
+abl recipe study --request beacon.json --json > sheet.json
+jq '.batch.contactSheet, .batch.variants' sheet.json
+```
+
+Inspect the sheet. To choose amber, preserve the exact request and revision:
+
+```sh
+jq --arg expected "$(jq -r .revision sheet.json)" '. + {expected:$expected,select:"beacon.amber"}' beacon.json > choice.json
+abl recipe study --request choice.json --out delivered --json
+```
+
+MCP and REST use `recipe_study` with the same `request` object and optional sibling `out`.
+`scene` is a data description: 1–32 reusable `geometry` entries (`box`, `sphere`, `cylinder`,
+`cone`, full XYZ `size` in 0.001–10 scene units), 1–32 `materials` (linear RGB `color`,
+`metallic`, `roughness` in 0–1) and 1–32 `objects`. Supply a translation `at`, optional
+XYZ Euler `rotation` in degrees (±360), and one optional `group` translation or `relativeTo`
+object. Offsets add in world axes; rotation stays local. Both authored and resolved
+coordinates must be within ±10. Object keys are unique and case sensitive.
+
+On each variant choose `view` and `lighting` as below. `edits` replace the material,
+position or rotation of a named `target` before placement. A moved parent moves its
+dependents. The inventory studio is fixed; check clipping and orientation visually.
+Lower `render.res` and `samples` for drafts. Any study edit invalidates the choice.
+An opt-in `reuse:true` keeps up to 16 local CPU previews of at most 2 MiB each per
+daemon. Hits still execute the scene and rebuild the sheet; the row reports `reused:true`
+and a null duration. Compare decoded pixels; Blender can vary PNG metadata. Disable
+reuse for a cold render. GPU and desktop rendering, replay and delivery bypass this cache.
+The portable consumer boundary remains the [verified still payload](still-delivery.md).
+
 ## Named relief studies
 
 With the daemon running, use this loop for a fixed relief tile. It needs no scene

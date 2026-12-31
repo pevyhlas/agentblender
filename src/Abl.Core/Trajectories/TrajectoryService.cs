@@ -53,6 +53,7 @@ public sealed class TrajectoryService(
     DesktopTier desktop,
     ILogger<TrajectoryService> logger)
 {
+    private readonly CompositionCache _drafts = new();
     public FrozenArtifact Freeze(string sessionId, string name, int? fromSeq, int? toSeq)
     {
         var journal = store.ReadJournal(sessionId);
@@ -186,7 +187,7 @@ public sealed class TrajectoryService(
         string engine,
         CancellationToken ct, int? width = null, int? height = null, bool passes = false,
         int recycleEvery = 0, int? samples = null, int seed = 0, int? timeoutSeconds = null, Func<int, Task>? progress = null,
-        Action<string>? outputDirectory = null)
+        Action<string>? outputDirectory = null, bool reuseComposition = false)
     {
         var plan = RenderPlan.Create(res, width, height, engine, samples, seed, passes, recycleEvery,
             timeoutSeconds: timeoutSeconds);
@@ -254,7 +255,8 @@ public sealed class TrajectoryService(
 
             var local = await RunBatchAsync(
                     worker, artifact, paramTable, plan, columns, engine, outDir, gpuLease, WorkerTier.Local,
-                    remoteBasePath: null, ct, RotateAsync, count => { completed = count; return progress?.Invoke(count) ?? Task.CompletedTask; })
+                    remoteBasePath: null, ct, RotateAsync, count => { completed = count; return progress?.Invoke(count) ?? Task.CompletedTask; },
+                    reuseComposition)
                 .ConfigureAwait(false);
             return local with { FallbackReason = fallback };
         }
@@ -400,7 +402,7 @@ public sealed class TrajectoryService(
         WorkerHandle worker, FrozenArtifact artifact, IReadOnlyList<JsonObject> paramTable,
         RenderPlan plan, int columns, string engine, string outDir, GpuLease lease, WorkerTier tier,
         string? remoteBasePath, CancellationToken ct, Func<Task<WorkerHandle>>? rotate = null,
-        Func<int, Task>? progress = null)
+        Func<int, Task>? progress = null, bool reuseComposition = false)
     {
         var remote = tier == WorkerTier.Desktop;
         AblTelemetry.SetTier(tier);
@@ -436,6 +438,17 @@ public sealed class TrajectoryService(
 
             var outPath = Path.Combine(outDir, $"v{i:D2}.png");
             var passesPath = plan.Passes ? Path.ChangeExtension(outPath, ".exr") : null;
+            var cacheKey = reuseComposition && !remote && !plan.Passes && engine == "cycles_cpu" &&
+                artifact.Ops.Count == 1 && artifact.Ops[0].Script == RecipeStudy.CompositionSource
+                ? CompositionCache.Key(worker, plan, Merge(artifact.Ops[0].Params, paramTable[i])) : null;
+            if (cacheKey != null && _drafts.Get(cacheKey) is { } bytes)
+            {
+                await File.WriteAllBytesAsync(outPath, bytes, ct).ConfigureAwait(false);
+                variants.Add(new VariantMeasurement(i, i % columns, i / columns, plan.Width, plan.Height,
+                    engine, worker.BlenderVersion, plan.Samples, plan.Seed, null) { Reused = true });
+                device ??= new RenderDevice("cpu", null);
+            }
+            else
             using (await lease.TryAcquireAsync(options.RenderTimeout, ct).ConfigureAwait(false)
                 ?? throw new AblException("gpu_busy", "the GPU lease never freed within the render timeout"))
             {
@@ -464,6 +477,8 @@ public sealed class TrajectoryService(
                         throw new AblException("gpu_unavailable", "configured device changed during batch");
                     device = current;
                 }
+                if (cacheKey != null && device?.Backend == "cpu")
+                    await _drafts.RememberAsync(cacheKey, outPath, ct).ConfigureAwait(false);
 
                 if (remote)
                 {

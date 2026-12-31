@@ -1,6 +1,13 @@
 # Changelog
 
-## Unreleased — 1.0.0-experimental.1 candidate
+## Unreleased — 1.0.0-experimental.2 candidate
+
+Compose procedural scenes using named geometry, finishes, groups and relative placements.
+Edit individual objects per variant, compare one sheet and freeze the selected scene.
+Opt-in local CPU draft reuse reports hits separately. Delivery and replay always run fresh.
+Existing worker modules and the protocol are unchanged.
+
+## 1.0.0-experimental.1 — 2026-12-31
 
 `recipe_study` compares named relief variants in a private session, freezes
 the chosen settings and verifies an optional still delivery. The existing worker
