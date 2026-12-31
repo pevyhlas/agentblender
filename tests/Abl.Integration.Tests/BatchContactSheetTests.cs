@@ -38,6 +38,25 @@ public class BatchContactSheetTests(BlenderFixture fixture)
         Assert.Equal(PngSampleFixture.Decode(File.ReadAllBytes(first.Batch.Renders[1]), 64, 64),
             PngSampleFixture.Decode(File.ReadAllBytes(chosen.Delivery!.Images[0]), 64, 64));
         Assert.True((await fixture.Trajectories.ReplayAsync(chosen.Artifact!, limit.Token)).Pass);
+
+        var shot = request.Shot! with { Count = 30, Via = [new(16, "left")], Window = new(15, 4) };
+        var earlier = await Run(request with { Shot = shot });
+        var later = request with { Shot = shot with { Window = new(17, 3) } };
+        var overlap = await Run(later);
+        Assert.Equal(earlier.Review!.Track!.Sha256, overlap.Review!.Track!.Sha256);
+        Assert.Equal(30, overlap.Review.Sequence!.Length);
+        Assert.Equal(["17", "18", "19"], overlap.Review.Sequence.Frames.Keys);
+        Assert.Equal(earlier.Review.Sequence!.Frames["17"], overlap.Review.Sequence.Frames["17"]);
+        Assert.Equal("review/v17.png", overlap.Review.Sequence.Frames["17"].File);
+        Assert.Equal([true, true, false], overlap.Batch!.Variants.Select(v => v.Reused));
+        var final = await Run(later with { Select = overlap.Index[0].Target, Expected = overlap.Revision },
+            Path.Combine(fixture.Root, "later-pose"));
+        Assert.True(final.Verification!.Pass);
+        Assert.Equal(overlap.Review.Track, final.Review!.Track);
+        Assert.Null(final.Review.Sequence);
+        Assert.Equal(PngSampleFixture.Decode(File.ReadAllBytes(overlap.Batch.Renders[0]), 64, 64),
+            PngSampleFixture.Decode(File.ReadAllBytes(final.Delivery!.Images[0]), 64, 64));
+        Assert.True((await fixture.Trajectories.ReplayAsync(final.Artifact!, limit.Token)).Pass);
     }
 
     [Theory]

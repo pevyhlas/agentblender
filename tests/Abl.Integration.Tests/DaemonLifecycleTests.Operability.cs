@@ -195,13 +195,21 @@ public sealed partial class DaemonLifecycleTests
     [InlineData(true)]
     [InlineData(true, true)]
     [InlineData(false, false, true)]
-    public async Task StudyPlanMatchesOverAllThreeSurfacesWithoutOpeningASession(bool library, bool assembly = false, bool shot = false)
+    [InlineData(false, false, true, true)]
+    public async Task StudyPlanMatchesOverAllThreeSurfacesWithoutOpeningASession(bool library, bool assembly = false, bool shot = false, bool track = false)
     {
         var (startCode, _, error) = await RunAsync(["daemon", "start", "--json", "--timeout", "60"]);
         Assert.True(startCode == 0, error);
         var request = JsonNode.Parse(shot ? Core.Trajectories.RecipeStudy.ShotExample : assembly ? Core.Trajectories.RecipeStudy.AssemblyExample :
             library ? Core.Trajectories.RecipeStudy.LibraryExample : Core.Trajectories.RecipeStudy.Example)!.AsObject();
         if (assembly) request["review"] = true;
+        if (track)
+        {
+            var move = request["shot"]!;
+            move["count"] = 36;
+            move["window"] = new JsonObject { ["start"] = 24, ["count"] = 12 };
+            move["via"] = JsonNode.Parse("""[{"frame":26,"pose":"left"}]""");
+        }
         var file = Path.Combine(PrivateDir("studies"), "study.json");
         var local = request.DeepClone().AsObject();
         string[] extra = [];
@@ -224,6 +232,7 @@ public sealed partial class DaemonLifecycleTests
         var rest = JsonNode.Parse(await response.Content.ReadAsStringAsync());
         Assert.True(JsonNode.DeepEquals(rest, JsonNode.Parse(stdout)));
         if (assembly) Assert.Equal("plan", rest!["review"]!["kind"]!.GetValue<string>());
+        if (track) Assert.Equal(24, rest!["review"]!["track"]!["start"]!.GetValue<int>());
         await using var mcp = await McpClient.CreateAsync(new HttpClientTransport(new() { Endpoint = new Uri(http.BaseAddress, "/mcp") }));
         var call = await mcp.CallToolAsync("recipe_study", new Dictionary<string, object?> { ["request"] = request });
         var text = Assert.IsType<ModelContextProtocol.Protocol.TextContentBlock>(Assert.Single(call.Content)).Text;

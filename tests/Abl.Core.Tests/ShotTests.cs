@@ -59,6 +59,26 @@ public sealed class ShotTests
     }
 
     [Fact]
+    public void TrackBindsUnseenKeysAndSceneButIgnoresWindowAndOperationalFlags()
+    {
+        var shot = _request.Shot! with { Count = 30, Window = new(0, 4), Via = [new(20, "a")] };
+        var request = _request with { Review = true, Shot = shot };
+        var plan = RecipeStudy.Plan(request);
+        string Track(StudyRequest input) => RecipeStudy.Plan(input).Review!.Track!.Sha256;
+        string id = plan.Review!.Track!.Sha256;
+        Assert.Equal(64, id.Length);
+        Assert.Equal(id, Track(request with { Shot = shot with { Window = new(5, 6) }, Reuse = true, DryRun = true }));
+        Assert.Equal(id, Track(request with { Select = plan.Index[0].Target, Expected = plan.Revision }));
+        Assert.NotEqual(id, Track(request with { Shot = shot with { Via = [new(20, "A")] } }));
+        Assert.NotEqual(id, Track(request with { Shot = shot with { Fps = 24 } }));
+        Assert.NotEqual(id, Track(request with { Variants = [new("arc", Lighting: "soft")] }));
+        Assert.NotEqual(id, Track(request with { Render = request.Render with { Res = 64 } }));
+        Assert.NotEqual(id, Track(request with { Study = "different" }));
+        var scene = request.Scene!;
+        Assert.NotEqual(id, Track(request with { Scene = scene with { Groups = new() { ["stand"] = [0, 0, 1] } } }));
+    }
+
+    [Fact]
     public void NamedEndpointsKeepLightAndInvalidateSelection()
     {
         var plan = RecipeStudy.Plan(_request);

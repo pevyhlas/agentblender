@@ -54,22 +54,48 @@ and receiver admission remain independent.
 
 ## Camera shots
 
-In experimental.10, take `shot` from `abl recipe guide --json` and save
+In experimental.13, take `shot` from `abl recipe guide --json` and save
 that complete example as `move.json`. Check `abl recipe study --request
 move.json --dry-run --json`. The same request works with `recipe_study`
-and the `abl-shot` Skill. Look for capability `study.shot`.
+and the `abl-shot` Skill. Look for `study.shot` and `study.track`.
 
 Use one scene variant with a key of at most 44 characters, optional edits
 and one lighting preset. Omit `studio` and `view`. The shot names `from`
 and `to` in `poses` (1–32 case-sensitive keys). Each pose gives `at`
 in scene units (three numbers in −10..10, y at most −0.25) and orthographic
-`scale` (0.1..20). Aim stays at (0,0,0.2). Set `count` to 2–12 and `fps`
+`scale` (0.1..20). Aim stays at (0,0,0.2). Set `count` to 2–96 and `fps`
 to an integer 1–60 dividing 48000. Each sample starts at `frame / fps`
 seconds, includes one frame of exposure and keeps the seed and lighting.
 Position and scale interpolate between exact endpoints with `linear`
-(default) or `smoothstep`. For longer paths plan separate batches and
-trim any repeated join in the project. Inspect `index[].camera` and check
+(default), `smoothstep`, quadratic `easeIn` or quadratic `easeOut`. Apply
+the curve independently between consecutive keys. Inspect `index[].camera` and check
 the framing on the sheet. The scene remains static as the camera moves.
+
+Reuse a shot across scene studies by copying the full `shot` object.
+For example, replace the example's `shot` with this 30-frame track:
+
+```json
+{"poses":{"a":{"at":[-3,-4,3],"scale":3.4},"b":{"at":[2,-4,2],"scale":2.5}},
+ "from":"a","via":[{"frame":16,"pose":"b"}],"to":"a","curve":"easeOut",
+ "fps":30,"count":30,"window":{"start":0,"count":12}}
+```
+
+`via` accepts up to 16 strictly increasing interior frame numbers. For
+more than 12 frames supply a window. Request `(start,count)` of `(0,12)`,
+`(12,12)`, then `(24,6)` for this example. Each batch still allows at most
+67,108,864 pixel samples. Use smaller windows for expensive frames. The
+sheet uses local cells; target suffixes, sample times and review copy names
+stay absolute. For example `watch.reveal_f24` is first on the last sheet.
+
+With `review:true`, compare `review.track.sha256`, `review.track.length`
+and `review.fps` before combining windows. Keep input order stable: the
+digest binds the whole track, study, scene, library, variant, recipe and
+render settings in serializer order. Operational flags and the window
+are excluded. The digest identifies a plan; verify every file separately.
+Merge sparse `review.sequence.frames` maps by absolute number. Reject
+conflicting overlap hashes or missing numbers. To recheck a single draft,
+use `{"start":24,"count":1}`. Keep the corresponding window's `revision`
+for selection even when an overlapping window contains the same pose.
 
 Remove `--dry-run` to render. With `review:true`, a complete batch gives
 `review.sequence` with `key`, `length` and zero-based `frames` (file and
