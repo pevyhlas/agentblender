@@ -1,8 +1,12 @@
+using System.Text.Json.Serialization;
+
 namespace Abl.Core.Trajectories;
 
 public sealed record CameraPose(double[] At, double Scale);
+public sealed record CameraKey(int Frame, string Pose);
 public sealed record CameraShot(Dictionary<string, CameraPose> Poses, string From, string To,
-    int Count, int Fps, string Curve = "linear");
+    int Count, int Fps, string Curve = "linear",
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] CameraKey[]? Via = null);
 public sealed record CameraSample(int Frame, int Fps, CameraPose Pose);
 
 public static partial class RecipeStudy
@@ -37,16 +41,34 @@ public static partial class RecipeStudy
         if (!shot.Poses.TryGetValue(shot.From, out var from) || !shot.Poses.TryGetValue(shot.To, out var to))
             throw Invalid("shot.from and shot.to must refer to named poses with exact case");
         if (shot.Count is < 2 or > 12 || shot.Fps is < 1 or > 60 || 48000 % shot.Fps != 0 ||
-            shot.Curve is not ("linear" or "smoothstep"))
-            throw Invalid("shot: use 2..12 frames, linear or smoothstep, and an integral fps 1..60 dividing 48000");
+            shot.Curve is not ("linear" or "smoothstep" or "easeIn" or "easeOut"))
+            throw Invalid("shot: use 2..12 frames, linear, smoothstep, easeIn or easeOut, and an integral fps 1..60 dividing 48000");
+        if (shot.Via?.Length > 16) throw Invalid("shot.via: at most 16 interior keys");
+        var keys = new List<(int Frame, CameraPose Pose)> { (0, from) };
+        foreach (var key in shot.Via ?? [])
+        {
+            if (key == null || key.Frame <= keys[^1].Frame || key.Frame >= shot.Count - 1 ||
+                !shot.Poses.TryGetValue(key.Pose, out var pose))
+                throw Invalid("shot.via: use increasing interior frame numbers and exact pose names");
+            keys.Add((key.Frame, pose));
+        }
+        keys.Add((shot.Count - 1, to));
         CameraPose At(int frame)
         {
-            if (frame == 0) return from;
-            if (frame == shot.Count - 1) return to;
-            var t = (double)frame / (shot.Count - 1);
-            if (shot.Curve == "smoothstep") t = t * t * (3 - 2 * t);
+            var next = keys.FindIndex(key => key.Frame >= frame);
+            var (stop, b) = keys[next];
+            if (frame == stop) return b;
+            var (start, a) = keys[next - 1];
+            var t = (double)(frame - start) / (stop - start);
+            t = shot.Curve switch
+            {
+                "smoothstep" => t * t * (3 - 2 * t),
+                "easeIn" => t * t,
+                "easeOut" => t * (2 - t),
+                _ => t
+            };
             double Mix(double a, double b) => a + (b - a) * t;
-            return new(from.At.Zip(to.At, Mix).ToArray(), Mix(from.Scale, to.Scale));
+            return new(a.At.Zip(b.At, Mix).ToArray(), Mix(a.Scale, b.Scale));
         }
         samples = Enumerable.Range(0, shot.Count).Select(i => new CameraSample(i, shot.Fps, At(i))).ToArray();
         return request with

@@ -64,18 +64,20 @@ and data boundaries, no runtime dependency or worker change. Standard CI.
 | Item | Proves | Check | Attempts | Result |
 |------|--------|-------|----------|--------|
 | A1 | P1.B-01 | endpoint, interior, easing, bad references and unchanged short studies | 0 | NOT_RUN |
-| A2 | Q-02, R-03 | absolute sampling, overlap, limits, stale choices and per-window reuse | 0 | NOT_RUN |
-| A3 | R-01, R-14 | installed guide, CLI, REST and MCP planning parity, clean bundle | 0 | NOT_RUN |
+| A2 | Q-02, R-03 | absolute sampling, overlap, limits, stale choices, per-window reuse and fresh-worker replay of a later selection | 0 | NOT_RUN |
+| A3 | R-01, R-10, R-14 | installed guide, CLI, REST and MCP planning parity, usage evidence and clean bundle | 0 | NOT_RUN |
 | A4 | R-08, P1.B-01 | real CPU track over 12 frames, ordered pins, verified project selections and independent playback | 0 | NOT_RUN |
 
 ## State
 
-**Step**: design
-**Waiting on**: independent review
+**Step**: implementation
+**Waiting on**: nothing
 **Next**: T001 first, needed for both window planning and verified selection.
 034-camera-tracks; no PR. Standing branch and PR authority. Integration only
 with independent review, required checks and owner authorization. No holds,
 release, deployment, attempts or fixes.
+Independent design review passed at 4742b7d. Carry track identity, replay
+and measured study usage into implementation and PR evidence.
 <!-- Keep remaining obligations here. Link evidence; don't transcribe the PR timeline. -->
 <!-- Set Step to specified for a spec-only PR that leaves delivery tasks open (workflows/change.md). -->
 <!-- For a T3 spec record newly delegating delivery: **Feature status**: pending -->

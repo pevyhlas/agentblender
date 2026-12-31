@@ -12,6 +12,26 @@ public sealed class ShotTests
     };
 
     [Fact]
+    public void KeysPreservePosesAndRestartTheCurve()
+    {
+        var shot = _request.Shot! with { Count = 7, To = "A", Via = [new(4, "a")] };
+        double[] Sample(string curve) => RecipeStudy.Plan(_request with { Shot = shot with { Curve = curve } })
+            .Index.Select(row => row.Camera!.Pose.At[0]).ToArray();
+        Assert.Equal([-2, -1, 0, 1, 2, 0, -2], Sample("linear"));
+        Assert.Equal([-2, -1.75, -1, .25, 2, 1, -2], Sample("easeIn"));
+        Assert.Equal([-2, -.25, 1, 1.75, 2, -1, -2], Sample("easeOut"));
+        Assert.Equal([-2, -1.375, 0, 1.375, 2, 0, -2], Sample("smoothstep"));
+        void Reject(params CameraKey[] keys) => Assert.Throws<AblException>(() =>
+            RecipeStudy.Plan(_request with { Shot = shot with { Via = keys } }));
+        Reject(new CameraKey(0, "A"));
+        Reject(new CameraKey(6, "a"));
+        Reject(new CameraKey(2, "AA"));
+        Reject(new(4, "a"), new(3, "A"));
+        Reject(new(3, "a"), new(3, "A"));
+        Reject([null!]);
+    }
+
+    [Fact]
     public void NamedEndpointsKeepLightAndInvalidateSelection()
     {
         var plan = RecipeStudy.Plan(_request);

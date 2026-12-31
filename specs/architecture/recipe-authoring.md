@@ -161,9 +161,11 @@ identity. Ordinary studies retain their existing source and revision.
 Draft reuse must distinguish actual source and effective camera parameters.
 Project ordered PNG pins only from complete review copies. Verification
 and delivery stay per selected frame; projects own timing and assembly.
-Windowed review carries track length, start, count and a digest over the
-full shot without its window, template, scene, library, study identity,
-style, effective render settings and recipe version. Only merge matching
+Windowed review carries track length, start, count and a digest. Bind the
+study identity, schema, recipe source and name, original variant template,
+scene, library, style, effective render settings and complete shot. Exclude
+only the window and operational flags (review, reuse, dry run, selection
+and expected revision). Preserve dictionary order. Only merge matching
 tracks at equal fps with consistent overlapping pins. The study revision
 still binds the window. Draft sequences use the full length and sparse
 absolute keys, with absolute copy filenames; gaps stay visible. A plan or

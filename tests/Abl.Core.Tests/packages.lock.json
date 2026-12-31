@@ -277,7 +277,7 @@
       "abl-launcher": {
         "type": "Project",
         "dependencies": {
-          "Abl.Core": "[1.0.0-experimental.10, )",
+          "Abl.Core": "[1.0.0-experimental.11, )",
           "Microsoft.Extensions.Logging.Abstractions": "[11.0.1, )"
         }
       },
@@ -290,7 +290,7 @@
       "abl.daemon": {
         "type": "Project",
         "dependencies": {
-          "Abl.Core": "[1.0.0-experimental.10, )",
+          "Abl.Core": "[1.0.0-experimental.11, )",
           "ModelContextProtocol.AspNetCore": "[2.5.0, )",
           "ModelContextProtocol.Extensions.Skills": "[2.5.0, )",
           "OpenTelemetry.Exporter.OpenTelemetryProtocol": "[1.18.0, )",
@@ -300,8 +300,8 @@
       "agentblender": {
         "type": "Project",
         "dependencies": {
-          "Abl.Core": "[1.0.0-experimental.10, )",
-          "Abl.Daemon": "[1.0.0-experimental.10, )"
+          "Abl.Core": "[1.0.0-experimental.11, )",
+          "Abl.Daemon": "[1.0.0-experimental.11, )"
         }
       },
       "Microsoft.Extensions.Logging.Abstractions": {
