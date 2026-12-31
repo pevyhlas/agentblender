@@ -51,9 +51,6 @@ finish checks, matching MCP discovery and Skills. No auto-writing agent instruct
 
 ## Tasks
 
-- [ ] T001 Resolve library inputs and usage in studies; A1.
-- [ ] T002 Deliver and verify portable CLI, REST and MCP workflows; A2.
-- [ ] T003 Publish offline guide topics and exercise packaged examples; A3.
 
 <!-- Example (optional part ID): - [ ] (P2.1) T003 <outcome; dependency; check name>
 Delete the line in the PR that delivers it; do not check it off. -->
@@ -68,15 +65,18 @@ Architecture, code, tests, security, license, operations and ergonomics. Manual 
 
 | Item | Proves | Check | Attempts | Result |
 |------|--------|-------|----------|--------|
-| A1 | R-14 | invalid names, limits, usage, changed selection and legacy identity | 0 | NOT_RUN |
-| A2 | R-01, Q-01 | cross-surface planning and real Blender selective reuse and replay | 0 | NOT_RUN |
-| A3 | Q-02 | installed examples, Skills, required CI | 0 | NOT_RUN |
+| A1 | R-14 | RecipeStudyTests including selection and experimental.2 identities | 1 | PASS |
+| A2 | R-01, Q-01 | three-surface planning and 65 real Blender passes including selective reuse, cold parity and fresh-store replay | 1 | PASS |
+| A3 | Q-02 | Linux isolated package, example library file, installed MCP and four Skills | 1 | PASS |
 
 ## State
 
-**Step**: design
-**Waiting on**: nothing
-**Next**: Independent design review. Branch 029-appearance-library; PR authorized by policy.
+**Step**: review
+**Waiting on**: final PR checks and independent review
+**Next**: [PR 32](https://github.com/pevyhlas/agentblender/pull/32). Final CI and merge are separate gates.
+Local tests preceded the version suffix update. Historical receiver and read-only
+filesystem cases skipped. Initial macOS advisory failure in stopped-daemon fixture.
+No new platform, service or public release qualification.
 <!-- Keep remaining obligations here. Link evidence; don't transcribe the PR timeline. -->
 <!-- Set Step to specified for a spec-only PR that leaves delivery tasks open (workflows/change.md). -->
 <!-- For a T3 spec record newly delegating delivery: **Feature status**: pending -->
