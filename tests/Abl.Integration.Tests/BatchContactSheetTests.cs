@@ -8,6 +8,38 @@ namespace Abl.Integration.Tests;
 [Trait("Category", "BlenderIntegration")]
 public class BatchContactSheetTests(BlenderFixture fixture)
 {
+    [Fact]
+    public async Task CameraDraftsReuseMatchingPosesAndSelectTheExactFrame()
+    {
+        if (!fixture.BlenderAvailable) return;
+        using var limit = new CancellationTokenSource(TimeSpan.FromMinutes(3));
+        Task<StudyResult> Run(StudyRequest study, string? output = null) => RecipeStudy.RunAsync(study, output,
+            fixture.Sessions, fixture.Trajectories, fixture.Deliveries, limit.Token);
+        var request = RecipeStudy.Parse(RecipeStudy.ShotExample) with { Render = new(Res: 64, Samples: 1) };
+        var first = await Run(request);
+        var sequence = first.Review!.Sequence!;
+        Assert.Equal(5, sequence.Length);
+        Assert.Equal(5, sequence.Frames.Values.Select(p => p.Sha256).Distinct().Count());
+        var root = Path.GetDirectoryName(first.Batch!.ContactSheet)!;
+        for (int i = 0; i < sequence.Length; i++)
+        {
+            var pin = sequence.Frames[i.ToString(System.Globalization.CultureInfo.InvariantCulture)];
+            var bytes = File.ReadAllBytes(Path.Combine(root, pin.File));
+            Assert.Equal(pin.Sha256, Convert.ToHexStringLower(System.Security.Cryptography.SHA256.HashData(bytes)));
+            Assert.Equal(PngSampleFixture.Decode(File.ReadAllBytes(first.Batch.Renders[i]), 64, 64),
+                PngSampleFixture.Decode(bytes, 64, 64));
+        }
+        var next = await Run(request with { Shot = request.Shot! with { Curve = "linear" } });
+        Assert.Equal([true, false, true, false, true], next.Batch!.Variants.Select(v => v.Reused));
+        var chosen = await Run(request with { Select = first.Index[1].Target, Expected = first.Revision },
+            Path.Combine(fixture.Root, "selected-pose"));
+        Assert.True(chosen.Verification!.Pass);
+        Assert.Null(chosen.Review!.Sequence);
+        Assert.Equal(PngSampleFixture.Decode(File.ReadAllBytes(first.Batch.Renders[1]), 64, 64),
+            PngSampleFixture.Decode(File.ReadAllBytes(chosen.Delivery!.Images[0]), 64, 64));
+        Assert.True((await fixture.Trajectories.ReplayAsync(chosen.Artifact!, limit.Token)).Pass);
+    }
+
     [Theory]
     [InlineData(false)]
     [InlineData(true)]
