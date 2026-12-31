@@ -140,6 +140,22 @@ the optional Skills extension. No consumer writes or authority from skill text.
 Keep deployment, worker protocol, remote routing and the desktop launcher out
 of the SDK change. See [SDK evidence](../observed.md).
 
+## Camera shots
+
+A scene study may name a shot: a table of named orthographic poses
+(position and scale), start and end keys, count and integral fps. One
+template variant supplies edits and a fixed studio. Use only its lighting;
+do not accept two camera authorities. Aim at the scene reference point
+and constrain cameras to the front half-space to avoid pole flips.
+Sample 2–12 frames including both endpoints at exact i/fps times, linear
+or smoothstep. Report effective pose and stable frame key in order.
+The host binds numeric samples as data to fixed embedded recipe source
+and freezes that exact source and parameters. Include the shot in selection
+identity. Ordinary studies retain their existing source and revision.
+Draft reuse must distinguish actual source and effective camera parameters.
+Project ordered PNG pins only from complete review copies. Verification
+and delivery stay per selected frame; projects own timing and assembly.
+
 ## Replacement test
 
 Treat Blender and this tool as replaceable at the delivery boundary. Consumers

@@ -30,6 +30,10 @@ and why the browser-based MCP Inspector is rejected by design.
 
 ## Quick start
 
+For a camera move in experimental.10 source builds, start with
+[`abl recipe guide shot`](docs/agent-guide.md#camera-shots). Compare a
+short move under constant light and verify each selected frame separately.
+
 For a relief study, run `abl recipe guide --json` after setup. The
 [worked example](docs/agent-guide.md#named-relief-studies) compares three
 materials and freezes one named choice for delivery.
@@ -65,7 +69,8 @@ Keep the daemon on loopback. See [security](SECURITY.md).
 **Experimental.** [Download the prereleases](https://github.com/pevyhlas/agentblender/releases)
 or build from source. Experimental.2 covers manual daemon startup on Linux x64
 with Cycles CPU. Service installation remains unqualified. OptiX and macOS/Metal
-qualification remain open. No Windows daemon host, motion rendering or family delivery.
+qualification remain open. Camera studies sample stills. No Windows daemon host,
+movie encoding or family delivery.
 See [named compositions](docs/agent-guide.md#named-compositions) for the experimental.2 workflow.
 Before starting a session, see `abl recipe guide project` to
 [check project requirements](docs/agent-guide.md#check-a-project).

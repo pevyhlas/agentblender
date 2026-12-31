@@ -38,7 +38,11 @@ with open(sys.argv[2], encoding="utf-8") as file:
 info = call("server/discover")
 assert "io.modelcontextprotocol/skills" in info["capabilities"]["extensions"]
 skills = call("skills/list")["skills"]
-assert len(skills) == 7
+assert len(skills) == 8
+shot = call("tools/call", name="recipe_study", arguments={"request": dict(guide["shot"], dryRun=True)})
+plan = json.loads(shot["content"][0]["text"])
+assert plan["index"][1]["camera"]["pose"]["at"][0] == -2.21875
+assert plan["review"]["kind"] == "plan" and not plan["review"]["captures"]
 project = call("tools/call", name="project_check", arguments={"request":guide["project"]})
 assert project["structuredContent"]["pass"]
 stale = dict(guide["project"], package="wrong")

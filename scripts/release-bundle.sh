@@ -237,7 +237,7 @@ WALKUP="$(jq -c '.checks[] | select(.id == "worker.files")' "$WORK/walkup.json")
 # Every build checks the offline catalog. Opt in to the live installed journey
 # with an explicit reference Blender; keep the doctor and negative checks isolated.
 clean "$TOOLS/abl" recipe guide --json > "$WORK/guide.json"
-jq -e '.skills | length == 7' "$WORK/guide.json" > /dev/null
+jq -e '.skills | length == 8' "$WORK/guide.json" > /dev/null
 clean "$TOOLS/abl" recipe guide review | grep -q 'review:true'
 jq --arg sha "$SOURCE_COMMIT" --arg version "$VERSION" '.project + {revision:$sha,package:$version}' "$WORK/guide.json" > "$WORK/requirements.json"
 clean "$TOOLS/abl" project check --request "$WORK/requirements.json" --json > "$WORK/project.json"
