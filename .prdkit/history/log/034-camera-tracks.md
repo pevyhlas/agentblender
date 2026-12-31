@@ -1,0 +1,1 @@
+- 2026-12-31 034-camera-tracks: Sample keyframed camera tracks in bounded windows — #37
