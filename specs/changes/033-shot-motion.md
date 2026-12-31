@@ -48,10 +48,6 @@ code generation or new daemon endpoint. See the recipe contract.
 
 ## Tasks
 
-- [ ] T001 .8 named poses and stable studio; independent design; plan checks
-- [ ] T002 .9 ordered frame evidence; T001; installed handoff
-- [ ] T003 .10 interpolate and select; T002; CPU animation and replay
-- [ ] T004 teach and measure; T003; package and usage checks
 
 ## Checks
 
@@ -64,18 +60,18 @@ adoption, required CI, independent design and implementation reviews.
 
 | Item | Proves | Check | Attempts | Result |
 |------|--------|-------|----------|--------|
-| A1 | R-14 | strict keys, poses, fixed lighting and unchanged ordinary revisions | 0 | NOT_RUN |
-| A2 | Q-02 | ordered pins, no draft on dry run, complete batch only | 0 | NOT_RUN |
-| A3 | Q-03 | camera endpoints and midpoint, stale refusal, frozen replay and verified selected pixels | 0 | NOT_RUN |
-| A4 | P1.B-01 | installed guides, transport parity, unchanged worker manifest, compare manual vs sampled calls, bytes, timing and reuse | 0 | NOT_RUN |
+| A1 | R-14 | ShotTests plus .7 relief and assembly plans reproduced on 4b27956 | 1 | PASS |
+| A2 | Q-02 | Five pinned CPU frames, no plan pins; BatchContactSheetTests | 1 | PASS |
+| A3 | Q-03 | Off-centre, endpoints, midpoint, stale refusal, replay and selected pixel equality | 1 | PASS |
+| A4 | P1.B-01 | Installed guide and parity; same worker digest; one vs five calls, 3.034 vs 12.455 s; PR evidence | 2 | PASS |
 
 ## State
 
-**Step**: design
-**Waiting on**: independent review
-**Next**: T001 first; camera data is needed before sequence evidence.
-Branch 033-shot-motion, no PR. Standing branch and PR authority; merge
-conditional on review and CI. No release or deployment. No holds or attempts.
+**Step**: review
+**Waiting on**: independent implementation review and CI
+**Next**: conditional integration only. No release or deployment.
+Corrected the Skill count and guide wording. The temporary root for the first
+isolated daemon failed log policy; retried under a private home without changing permissions.
 <!-- Keep remaining obligations here. Link evidence; don't transcribe the PR timeline. -->
 <!-- Set Step to specified for a spec-only PR that leaves delivery tasks open (workflows/change.md). -->
 <!-- For a T3 spec record newly delegating delivery: **Feature status**: pending -->
