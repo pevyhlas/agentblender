@@ -9,8 +9,7 @@ channel. The exact fragment and resolved row freeze together. Invalid or cyclic 
 fail before a session opens. P4 may reuse only local CPU previews of the embedded
 composition with matching producer, settings and effective inputs, under a fixed memory
 cap. Timings distinguish reuse from rendering. GPU, arbitrary scripts, replay and delivery
-always execute. An independent producer can deliver the same provided-artifact payload
-without implementing Blender's replay contract.
+always execute. See the [replacement test](#replacement-test) for the producer boundary.
 
 R-14, change 027-recipe-authoring. Save the keyed study and choice beside the
 producer sources in the project (IN-9ae6131b86b3 r1, project). Consumer references

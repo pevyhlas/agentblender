@@ -28,12 +28,13 @@ regressions and package smoke checks in each candidate's evidence.
 | Priority | Remaining work | Authority / source |
 |---|---|---|
 | Regression checks | Retain shared path checks, support-status provenance and service tests | [Change 008](../specs/changes/008-agent-operability.md), T021, T040, T056 |
+| Required before release | Complete outstanding service and test work, including systemd LoadState checks and rollback, or obtain a maintainer decision explicitly limiting the release to manual startup | [Change 008](../specs/changes/008-agent-operability.md), A4 still open |
 | Required for macOS claims | Fresh-setup and Metal qualification on real Apple silicon with Blender 5.2.x | [Change 008](../specs/changes/008-agent-operability.md) T074; [change 009](../specs/changes/009-metal-gpu.md) T032–T034 |
 | Release decision | Choose the exact qualified source/version and authorize its public tag, release and checksummed bundle | Maintainer; [inbox](../specs/inbox.md#first-public-release) |
 | CI decision | Decide whether the now-green hosted Blender lane becomes required; macOS stays advisory until qualification | Maintainer; [CI inbox](../specs/inbox.md#hosted-blender-lane-and-optix-coverage) |
 | Interop follow-up | Requalify the receiver against AGD's next public package hashes | [Receiver inbox](../specs/inbox.md#receiver-qualification-against-agds-public-release) |
 
-The Linux release leaves change 008's macOS acceptance open.
+The first Linux prerelease did not close the service or macOS acceptance work in change 008.
 Live desktop rollout remains separately owner-gated. No release or deployment is performed by CI.
 
 ## Public-data hygiene

@@ -67,6 +67,62 @@ public sealed partial class DaemonLifecycleTests
     }
 
     [Fact(Timeout = 120_000)]
+    public async Task BudgetLeavesRoomForSelectionAcrossAllThreeSurfaces()
+    {
+        var (startCode, _, error) = await RunAsync(["daemon", "start", "--json", "--timeout", "60"]);
+        Assert.True(startCode == 0, error);
+        var pieces = Enumerable.Range(0, 31).ToArray();
+        var request = System.Text.Json.JsonSerializer.SerializeToNode(new
+        {
+            version = 1, study = "beacon", recipe = "scene", style = "inventory", render = new { },
+            scene = new
+            {
+                geometry = new { cube = new { shape = "box", size = new[] { .1, .1, .1 } } },
+                materials = Enumerable.Range(0, 3).ToDictionary(i => $"paint{i}", i => new { color = new[] { 1, 0, i * .5 } }),
+                objects = pieces.ToDictionary(i => $"piece{i}", i => new { geometry = "cube", material = "paint0", at = new[] { i % 8, i / 8, 0 } })
+            },
+            variants = Enumerable.Range(0, 11).Select(i => new
+            {
+                key = $"v{i}", edits = pieces.Select(j => new { target = $"piece{j}", material = i == j ? "paint2" : "paint1" })
+            }),
+            dryRun = true
+        })!.AsObject();
+        var file = Path.Combine(PrivateDir("studies"), "large.json");
+        using var http = new HttpClient { BaseAddress = new Uri($"http://127.0.0.1:{_port}") };
+        await using var mcp = await McpClient.CreateAsync(new HttpClientTransport(new() { Endpoint = new Uri(http.BaseAddress, "/mcp") }));
+        async Task<string> Check(bool refuse)
+        {
+            var json = request.ToJsonString();
+            Assert.True(json.Length <= 16384);
+            await File.WriteAllTextAsync(file, json);
+            var (exit, stdout, stderr) = await RunAsync(["recipe", "study", "--request", file, "--json"]);
+            using var response = await http.PostAsync("/api/ops/recipe_study", Json(new JsonObject { ["request"] = request.DeepClone() }));
+            var rest = await response.Content.ReadAsStringAsync();
+            var call = await mcp.CallToolAsync("recipe_study", new Dictionary<string, object?> { ["request"] = request });
+            var text = Assert.IsType<ModelContextProtocol.Protocol.TextContentBlock>(Assert.Single(call.Content)).Text;
+            if (refuse)
+            {
+                Assert.NotEqual(0, exit);
+                Assert.True(call.IsError);
+                foreach (var message in new[] { stdout + stderr, rest, text }) Assert.Contains("room for selection", message);
+                return "";
+            }
+            Assert.True(exit == 0, stderr);
+            Assert.True(JsonNode.DeepEquals(JsonNode.Parse(stdout), JsonNode.Parse(rest)), rest);
+            Assert.True(JsonNode.DeepEquals(JsonNode.Parse(stdout), JsonNode.Parse(text)), text);
+            return JsonNode.Parse(stdout)!["revision"]!.GetValue<string>();
+        }
+        await Check(true);
+        request["variants"]!.AsArray().RemoveAt(10);
+        var revision = await Check(false);
+        request["select"] = "beacon.v9";
+        request["expected"] = revision;
+        Assert.Equal(revision, await Check(false));
+        using var sessions = await http.PostAsync("/api/ops/session_list", Json([]));
+        Assert.Empty(JsonNode.Parse(await sessions.Content.ReadAsStringAsync())!["items"]!.AsArray());
+    }
+
+    [Fact(Timeout = 120_000)]
     public async Task StudyPlanMatchesOverAllThreeSurfacesWithoutOpeningASession()
     {
         var (startCode, _, error) = await RunAsync(["daemon", "start", "--json", "--timeout", "60"]);

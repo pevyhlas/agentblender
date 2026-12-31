@@ -11,7 +11,7 @@ using Abl.Core.Sessions;
 namespace Abl.Core.Trajectories;
 
 public sealed record StudyVariant(string Key, string? Material = null, string View = "icon",
-    string Lighting = "soft", string Profile = "rounded", PartEdit[]? Edits = null);
+    string Lighting = "soft", string? Profile = null, PartEdit[]? Edits = null);
 public sealed record StudyRender(string Engine = "cycles_cpu", int Seed = 7, int Samples = 8, int Res = 256);
 public sealed record StudyRequest(string Study, string Recipe, string Style, StudyVariant[] Variants,
     StudyRender Render, string? Select = null, string? Expected = null, bool DryRun = false, int Version = 1,
@@ -23,7 +23,7 @@ public sealed record StudyResult(string Revision, string RecipeVersion, StudyRen
     DeliveryExportResult? Delivery = null, DeliveryVerifyResult? Verification = null)
 {
     public string Evidence => Artifact == null ? "missing: dry run" : Index[0].Settings.Material == null ?
-        "Procedural primitives, transforms, linear finishes and orthographic studio. Framing and artistic fit require review." :
+        "Checked before rendering: part names, transforms, shader inputs, orthographic scale, camera and light position, light energy and size. Relief profile inapplicable. Framing and artistic fit require review." :
         "Checked before rendering: orthographic scale, camera and light position, light energy and size, finish inputs and relief thickness. Standard sRGB. Silhouette and artistic fit require review.";
 }
 
@@ -31,6 +31,8 @@ public sealed record StudyResult(string Revision, string RecipeVersion, StudyRen
 public static partial class RecipeStudy
 {
     public const int MaxBytes = 16384;
+    // Two 48-byte keys, separator, 64 hex digits and compact select/expected/dryRun fields.
+    private const int ChoiceReserve = 208;
     public const string Example = """
         {"version":1,"study":"shield","recipe":"relief","style":"inventory","variants":[{"key":"warm","material":"brass"},{"key":"cool","material":"slate"},{"key":"matte","material":"clay"}],"render":{"engine":"cycles_cpu","seed":7,"samples":8,"res":256}}
         """;
@@ -72,11 +74,21 @@ public static partial class RecipeStudy
             throw Invalid("study exceeds 16 KiB");
         try
         {
-            return JsonSerializer.Deserialize<StudyRequest>(json, Strict) ?? throw Invalid("expected a study object");
+            var study = JsonSerializer.Deserialize<StudyRequest>(json, Strict) ?? throw Invalid("expected a study object");
+            if (study.Select == null && Encoding.UTF8.GetByteCount(json) > MaxBytes - ChoiceReserve)
+            {
+                var comparison = JsonNode.Parse(json)!.AsObject();
+                comparison.Remove("dryRun");
+                comparison.Remove("expected");
+                comparison.Remove("select");
+                if (Encoding.UTF8.GetByteCount(comparison.ToJsonString()) > MaxBytes - ChoiceReserve)
+                    throw Invalid($"comparison exceeds {MaxBytes - ChoiceReserve} compact bytes; reduce variants to leave room for selection");
+            }
+            return study;
         }
         catch (JsonException ex)
         {
-            throw Invalid($"{ex.Path}: invalid study input. Use key, material, view, lighting and profile for variants.");
+            throw Invalid($"{ex.Path}: invalid study input. Scene variants use key, view, lighting and edits; relief variants use key, material, view, lighting and profile.");
         }
     }
 
@@ -100,23 +112,25 @@ public static partial class RecipeStudy
             if (v is null || !Key().IsMatch(v.Key) || !seen.Add(v.Key)) throw Invalid($"variants[{i}]: expected a unique key");
             if (request.Scene != null)
             {
-                if (v.Material != null || v.Profile != "rounded") throw Invalid("scene variants use edits, view and lighting");
-                Resolve(request.Scene, v.Edits ?? []);
+                if (v.Material != null || v.Profile != null) throw Invalid($"variants[{i}]: scene variants use edits, view and lighting");
+                Resolve(request.Scene, v.Edits ?? [], $"variants[{i}]");
             }
             else if (v.Edits != null || v.Material is not ("brass" or "clay" or "slate" or "plain"))
                 throw Invalid($"variants[{i}].material: brass, clay, slate or plain");
             if (v.View is not ("study" or "icon" or "raised")) throw Invalid($"variants[{i}].view: study, icon or raised");
             if (v.Lighting is not ("soft" or "raking" or "broad")) throw Invalid($"variants[{i}].lighting: soft, raking or broad");
-            if (v.Profile is not ("rounded" or "cut" or "low")) throw Invalid($"variants[{i}].profile: rounded, cut or low");
+            if (request.Scene == null) v = v with { Profile = v.Profile ?? "rounded" };
+            if (v.Profile is not (null or "rounded" or "cut" or "low")) throw Invalid($"variants[{i}].profile: rounded, cut or low");
             List<string> deviations = [];
             if (v.View != "icon") deviations.Add("view");
             if (v.Lighting != "soft") deviations.Add("lighting");
-            if (v.Profile != "rounded") deviations.Add("profile");
+            if (v.Profile is not (null or "rounded")) deviations.Add("profile");
             if (v.Material == "plain") deviations.Add("material");
             return new StudyRow($"{request.Study}.{v.Key}", i / 3, i % 3, v, [.. deviations]);
         }).ToArray();
         var version = Digest(request.Scene == null ? Source : CompositionSource);
-        var revision = Digest(version + JsonSerializer.Serialize(request with { Select = null, Expected = null, DryRun = false, Reuse = false }, Strict));
+        var bound = request with { Variants = index.Select(row => row.Settings).ToArray(), Select = null, Expected = null, DryRun = false, Reuse = false };
+        var revision = Digest(version + JsonSerializer.Serialize(bound, Strict));
         if (request.Select != null && !index.Any(row => row.Target == request.Select)) throw Invalid("unknown selection target");
         if (request.Select != null && request.Expected == null || request.Expected != null && request.Expected != revision)
             throw Invalid("missing or stale study revision; inspect the sheet again");

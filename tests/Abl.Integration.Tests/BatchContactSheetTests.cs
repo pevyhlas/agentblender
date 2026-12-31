@@ -41,6 +41,17 @@ public class BatchContactSheetTests(BlenderFixture fixture)
             Assert.True((await fresh.Trajectories.ReplayAsync(chosen.Artifact!, limit.Token)).Pass);
         }
         finally { await fresh.DisposeAsync(); }
+        var frozen = fixture.Store.GetFrozen(chosen.Artifact!)!.Ops.Single();
+        var mismatch = frozen.Script.Replace("ortho_scale = camera[1]", "ortho_scale = camera[1] + 1");
+        Assert.NotEqual(frozen.Script, mismatch);
+        var session = await fixture.Sessions.OpenAsync("studio-mismatch", limit.Token);
+        try
+        {
+            var error = await Assert.ThrowsAsync<Core.AblException>(() =>
+                fixture.Sessions.ExecAsync(session.Id, mismatch, frozen.Params, limit.Token));
+            Assert.Contains("camera framing", error.Message);
+        }
+        finally { await fixture.Sessions.CloseAsync(session.Id); }
     }
 
     [Fact]

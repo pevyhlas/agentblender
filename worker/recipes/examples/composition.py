@@ -21,6 +21,21 @@ lamp.data.energy, lamp.data.size = light[1:]
 for rig in (scene.camera, lamp):
     rig.rotation_euler = (Vector((0, 0, .2)) - rig.location).to_track_quat("-Z", "Y").to_euler()
 
+
+def verify(actual, expected, field):
+    if len(actual) != len(expected) or not all(
+            math.isclose(a, b, rel_tol=1e-5, abs_tol=1e-5) for a, b in zip(actual, expected)):
+        raise ValueError(f"composition mismatch: {field}")
+
+
+if scene.camera.data.type != "ORTHO" or lamp.data.type != "AREA":
+    raise ValueError("composition studio type mismatch")
+verify(scene.camera.location, camera[0], "camera position")
+verify([scene.camera.data.ortho_scale], [camera[1]], "camera framing")
+verify(lamp.location, light[0], "light position")
+verify([lamp.data.energy, lamp.data.size], light[1:], "light energy and size")
+
+
 def primitive(shape):
     """Explicit rings and face order: mesh loop order is part of the frozen digest."""
     n = 4 if shape == "box" else 32
@@ -73,6 +88,12 @@ for index, part in enumerate(params["parts"]):
     obj.data.materials.append(surface)
     if obj.name != "Part." + part["key"] or (obj.location - Vector(part["at"])).length > 1e-5:
         raise ValueError("composition identity or placement mismatch")
+    verify(obj.scale, [n / 2 for n in geo["size"]], obj.name + " scale")
+    verify(obj.rotation_euler, [math.radians(n) for n in part["rotation"]], obj.name + " rotation")
+    applied = next(n for n in obj.data.materials[0].node_tree.nodes if n.type == "BSDF_PRINCIPLED")
+    verify(applied.inputs["Base Color"].default_value[:3], paint["color"], obj.name + " color")
+    verify([applied.inputs[k].default_value for k in ("Metallic", "Roughness")],
+           [paint["metallic"], paint["roughness"]], obj.name + " finish")
 
 scene.render.film_transparent = True
 scene.render.image_settings.color_mode = "RGBA"

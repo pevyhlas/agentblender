@@ -139,7 +139,11 @@ or plain), optional `view` (icon, study, raised), `lighting` (soft, raking,
 broad) and `profile` (rounded, cut, low). The first option is the default for
 each optional field. `render:{}` uses cycles_cpu, seed 7, 8 samples and 256px.
 Allow cycles_cpu or cycles_gpu, 32–512px, 1–64 samples and at most 67,108,864
-pixel samples across rows. The request is limited to 16 KiB.
+pixel samples across rows. Both recipes have a 16 KiB request limit. Comparisons reserve
+208 bytes for a compact selection, revision and dry-run flag. Keep the compact study
+itself within 16,176 bytes and use `jq -c` for large studies. Scene variants have no
+relief profile. Each scene checks the actual transforms, shader inputs, camera framing
+and area light before rendering. Dry runs report planned settings only.
 
 `index` uses zero-based coordinates and reports departures from the preset.
 Dry runs lack scene evidence. Live runs check the scene before rendering.

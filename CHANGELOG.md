@@ -7,6 +7,11 @@ Edit individual objects per variant, compare one sheet and freeze the selected s
 Opt-in local CPU draft reuse reports hits separately. Delivery and replay always run fresh.
 Existing worker modules and the protocol are unchanged.
 
+**Upgrading from experimental.1:** Study revisions now include the expanded settings.
+For a saved relief choice, remove `select` and `expected`, render the comparison
+again, inspect the sheet and select with its new revision. Existing frozen bundles
+and completed deliveries do not need rewriting.
+
 ## 1.0.0-experimental.1 — 2026-12-31
 
 `recipe_study` compares named relief variants in a private session, freezes
@@ -91,7 +96,7 @@ of conduct and issue and pull-request templates describe how to take part.
 
 ### Upgrading
 
-No public binary release exists yet. Build and install from source as the README quick start and
-REFERENCE.md describe. The receipt-v2 policy extension requires a current verifier: older strict
+Use the [public prereleases](https://github.com/pevyhlas/agentblender/releases) or build
+from source. The receipt-v2 policy extension requires a current verifier: older strict
 readers reject new `blenderPolicy` fields. Existing generations are not rewritten; both policy
 fields absent remain valid with unknown historical policy. See the [still contract](docs/still-delivery.md#producing-blender-policy).

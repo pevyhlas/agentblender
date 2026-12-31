@@ -62,16 +62,24 @@ public static partial class RecipeStudy
         Resolve(scene, []);
     }
 
-    private static JsonArray Resolve(Composition scene, PartEdit[] changes)
+    private static JsonArray Resolve(Composition scene, PartEdit[] changes, string context = "scene")
     {
         var parts = new Dictionary<string, Part>(scene.Objects, StringComparer.Ordinal);
         var seen = new HashSet<string>();
-        if (changes.Length > 32) throw Invalid("expected at most 32 object edits");
-        foreach (var edit in changes)
+        if (changes.Length > 32) throw Invalid($"{context}.edits: expected at most 32 object edits");
+        for (int i = 0; i < changes.Length; i++)
         {
-            if (edit == null || !parts.TryGetValue(edit.Target, out var part) || !seen.Add(edit.Target) ||
-                edit.Material == null && edit.At == null && edit.Rotation == null)
-                throw Invalid("expected a single nonempty edit per named object");
+            var path = $"{context}.edits[{i}]";
+            var edit = changes[i] ?? throw Invalid($"{path}: expected an edit object");
+            if (!parts.TryGetValue(edit.Target, out var part))
+                throw Invalid($"{path}.target: use an exact scene.objects key");
+            if (!seen.Add(edit.Target)) throw Invalid($"{path}.target: combine changes to this object in one edit");
+            if (edit.Material == null && edit.At == null && edit.Rotation == null)
+                throw Invalid($"{path}: supply material, at or rotation");
+            if (edit.Material != null && !scene.Materials.ContainsKey(edit.Material))
+                throw Invalid($"{path}.material: use an exact scene.materials key");
+            if (edit.At != null) Vector(edit.At, $"{path}.at");
+            if (edit.Rotation != null) Vector(edit.Rotation, $"{path}.rotation", -360, 360);
             parts[edit.Target] = part with { Material = edit.Material ?? part.Material,
                 At = edit.At ?? part.At, Rotation = edit.Rotation ?? part.Rotation };
         }
@@ -92,7 +100,7 @@ public static partial class RecipeStudy
             }
             else if (part.RelativeTo != null) origin = Position(part.RelativeTo);
             var result = origin.Zip(part.At, (a, b) => a + b).ToArray();
-            Vector(result, key);
+            Vector(result, $"{context}: resolved position of {key}");
             visiting.Remove(key);
             return positions[key] = result;
         }

@@ -18,6 +18,19 @@ public class RecipeStudyTests
         Assert.Throws<AblException>(() => RecipeStudy.Plan(RecipeStudy.Parse(RecipeStudy.SceneExample.Replace(from, to))));
 
     [Fact]
+    public void SceneDiagnosticsLocateTheEditAndExcludeReliefProfile()
+    {
+        var error = Assert.Throws<AblException>(() => RecipeStudy.Plan(RecipeStudy.Parse(
+            RecipeStudy.SceneExample.Replace("\"target\":\"lamp\"", "\"target\":\"LIGHT\""))));
+        Assert.Contains("variants[1].edits[0].target", error.Message);
+        Assert.Contains("scene.objects", error.Message);
+        var request = RecipeStudy.Parse(RecipeStudy.SceneExample);
+        Assert.All(RecipeStudy.Plan(request).Index, row => Assert.Null(row.Settings.Profile));
+        request.Variants[0] = request.Variants[0] with { Profile = "rounded" };
+        Assert.Throws<AblException>(() => RecipeStudy.Plan(request));
+    }
+
+    [Fact]
     public void WholeSceneBindsSelectionButCachePolicyDoesNot()
     {
         var study = RecipeStudy.Parse(RecipeStudy.SceneExample);
