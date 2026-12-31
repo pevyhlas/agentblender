@@ -20,6 +20,8 @@ expand before the same study plan, comparison, freeze and verified delivery.
 The caller can compare the returned frame order and sample times with the project.
 Windowed studies preserve absolute targets and report the full track identity
 separately from window-bound selection. Keep the 12-row limit for each call.
+See the [request example and field limits](../../docs/agent-guide.md#camera-shots)
+and `ShotTests` for the sampling contract.
 
 P1.B-01: an opt-in study review names planned rows, complete draft captures
 or a single verified selection. Hosts normalize separate review copies of

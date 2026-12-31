@@ -147,13 +147,12 @@ A scene study may name a shot: a table of named orthographic poses
 template variant supplies edits and a fixed studio. Use only its lighting;
 do not accept two camera authorities. Aim at the scene reference point
 and constrain cameras to the front half-space to avoid pole flips.
-The portable shot is reusable across scenes. Sample 2–96 frames including
-both endpoints at exact i/fps times. Optional `via` holds up to 16 strictly
-increasing interior frame/pose references. Use the shot curve independently
-on each segment (linear, smoothstep, easeIn or easeOut). Preserve exact keys.
-For more than 12 frames require `shot.window` with absolute `start` and
-`count` of 1–12; the same option may isolate a shorter take. Never raise
-the batch or aggregate render caps. Report absolute pose times and stable
+The portable shot is reusable across scenes. Sample both endpoints and
+interior poses at exact i/fps times. Apply the curve independently between
+successive keys and preserve their exact values. For tracks longer than a
+[host batch](../parts/p1-host.md#installed-studies), require an explicit
+window. A window may also isolate a shorter take. Preserve batch and
+aggregate render caps. Report absolute pose times and stable
 frame targets in order, with sheet positions local to the window.
 The host binds numeric samples as data to fixed embedded recipe source
 and freezes that exact source and parameters. Include the shot in selection
@@ -168,7 +167,8 @@ only the window and operational flags (review, reuse, dry run, selection
 and expected revision). Preserve dictionary order. Only merge matching
 tracks at equal fps with consistent overlapping pins. The study revision
 still binds the window. Draft sequences use the full length and sparse
-absolute keys, with absolute copy filenames; gaps stay visible. A plan or
+absolute keys, with relative copy paths numbered by absolute frame; gaps
+stay visible. A plan or
 selection never claims a completed sequence. Absent extensions leave old
 study revisions untouched.
 
