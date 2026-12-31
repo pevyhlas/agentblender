@@ -48,9 +48,6 @@ both unchanged .10 calls and overlapping windows. No new transport.
 
 ## Tasks
 
-- [ ] T001 .11 keyframes and easing; design; interpolation tests
-- [ ] T002 .12 absolute windows and selection; T001; slice and budget tests
-- [ ] T003 .13 track identity and handoff; T002; CPU interoperability and parity
 
 ## Checks
 
@@ -63,21 +60,20 @@ and data boundaries, no runtime dependency or worker change. Standard CI.
 
 | Item | Proves | Check | Attempts | Result |
 |------|--------|-------|----------|--------|
-| A1 | P1.B-01 | endpoint, interior, easing, bad references and unchanged short studies | 0 | NOT_RUN |
-| A2 | Q-02, R-03 | absolute sampling, overlap, limits, stale choices, per-window reuse and fresh-worker replay of a later selection | 0 | NOT_RUN |
-| A3 | R-01, R-10, R-14 | installed guide, CLI, REST and MCP planning parity, usage evidence and clean bundle | 0 | NOT_RUN |
-| A4 | R-08, P1.B-01 | real CPU track over 12 frames, ordered pins, verified project selections and independent playback | 0 | NOT_RUN |
+| A1 | P1.B-01 | ShotTests and three matching installed .10 study revisions | 1 | PASS |
+| A2 | Q-02, R-03 | ShotTests and Blender CPU overlapping windows, stale refusal and fresh-worker replay of a later selection | 1 | PASS |
+| A3 | R-01, R-10, R-14 | installed guide, CLI, REST and MCP planning parity, OperationEvidenceRemainsContentFree and clean bundle | 1 | PASS |
+| A4 | R-08, P1.B-01 | 36 CPU frames, all generation pins and pixels verified, independent FFmpeg playback | 1 | PASS |
 
 ## State
 
-**Step**: implementation
-**Waiting on**: nothing
-**Next**: T001 first, needed for both window planning and verified selection.
-034-camera-tracks; no PR. Standing branch and PR authority. Integration only
-with independent review, required checks and owner authorization. No holds,
-release, deployment, attempts or fixes.
-Independent design review passed at 4742b7d. Carry track identity, replay
-and measured study usage into implementation and PR evidence.
+**Step**: review
+**Waiting on**: final independent review and required CI
+**Next**: Open 034-camera-tracks PR and close before final review.
+Design 4742b7d; track binding, replay and measured usage covered.
+The installed trial at 323051b compared four frames after eviction, then
+inside the 16-entry cache. Both matched; only the resident controls reused.
+No implementation correction or review fix. No release, rollout or upgrade.
 <!-- Keep remaining obligations here. Link evidence; don't transcribe the PR timeline. -->
 <!-- Set Step to specified for a spec-only PR that leaves delivery tasks open (workflows/change.md). -->
 <!-- For a T3 spec record newly delegating delivery: **Feature status**: pending -->
