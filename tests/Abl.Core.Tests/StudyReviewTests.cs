@@ -96,14 +96,15 @@ public sealed class StudyReviewTests(ITestOutputHelper log) : IDisposable
         var spans = new List<Activity>();
         using var listener = new ActivityListener
         {
-            ShouldListenTo = source => source == AblTelemetry.Source,
+            // The first source can be announced before its static field assignment.
+            ShouldListenTo = source => source.Name == AblTelemetry.SourceName,
             Sample = (ref ActivityCreationOptions<ActivityContext> _) => ActivitySamplingResult.AllData,
             ActivityStopped = spans.Add
         };
         ActivitySource.AddActivityListener(listener);
-        foreach (var enabled in new[] { false, true })
+        foreach (var (example, enabled) in new[] { (RecipeStudy.Example, false), (RecipeStudy.Example, true), (RecipeStudy.ShotExample, true) })
         {
-            var input = JsonNode.Parse(RecipeStudy.Example)!;
+            var input = JsonNode.Parse(example)!;
             input["review"] = enabled;
             input["dryRun"] = true;
             var (status, body) = await harness.RestAsync("recipe_study", new JsonObject { ["request"] = input });
