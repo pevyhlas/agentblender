@@ -133,8 +133,12 @@ public sealed partial class DoctorTests
 
         var report = await RunAsync(only: "gpu.render");
 
+        // A skipped prerequisite must identify the failing probe, even on a headless CI host.
+        Assert.All(report.Checks.Where(check => check.Id != "gpu.render"), check =>
+            Assert.True(check.Status is CheckStatus.Pass or CheckStatus.Warn, $"{check.Id}: {check.Summary}"));
         var render = Check(report, "gpu.render");
         Assert.Equal(CheckStatus.Warn, render.Status);
+        Assert.Equal(2, Renders.Count);
         Assert.Equal(10_001, render.Detail!["secondMs"]!.GetValue<long>());
         Assert.True(render.Detail["firstCompileSuspected"]!.GetValue<bool>());
         Assert.Contains("within 10 s", render.Summary);
