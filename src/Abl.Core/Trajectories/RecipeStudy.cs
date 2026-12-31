@@ -119,6 +119,8 @@ public static partial class RecipeStudy
         }
         catch (JsonException ex)
         {
+            if (ex.Path == "$.shot" || ex.Path?.StartsWith("$.shot.", StringComparison.Ordinal) == true)
+                throw Invalid($"{ex.Path}: expected shot poses, from, to, count, fps and optional curve. Omit view and studio. See abl recipe guide shot.");
             throw Invalid($"{ex.Path}: invalid study input. Scene variants use key, studio or view and lighting, and edits; relief variants use key, material, view, lighting and profile. Library finishes support linear RGB color, metallic and roughness only.");
         }
     }

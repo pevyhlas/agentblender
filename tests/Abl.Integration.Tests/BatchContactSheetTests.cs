@@ -11,7 +11,7 @@ public class BatchContactSheetTests(BlenderFixture fixture)
     [Fact]
     public async Task CameraDraftsReuseMatchingPosesAndSelectTheExactFrame()
     {
-        if (!fixture.BlenderAvailable) return;
+        Assert.True(fixture.BlenderAvailable, "Camera qualification requires ABL_BLENDER (Blender 5.2.x)");
         using var limit = new CancellationTokenSource(TimeSpan.FromMinutes(3));
         Task<StudyResult> Run(StudyRequest study, string? output = null) => RecipeStudy.RunAsync(study, output,
             fixture.Sessions, fixture.Trajectories, fixture.Deliveries, limit.Token);

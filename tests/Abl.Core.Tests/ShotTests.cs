@@ -55,6 +55,18 @@ public sealed class ShotTests
     }
 
     [Fact]
+    public void CameraSheetAndParseGuidanceIdentifyTheShot()
+    {
+        var bound = new System.Text.Json.Nodes.JsonObject { ["view"] = "study", ["lighting"] = "broad" };
+        Assert.Equal("v1 view:shot", TrajectoryService.VariantLabel(1, bound, 256, cameraShot: true));
+        Assert.Equal("v1 view:study", TrajectoryService.VariantLabel(1, bound, 256));
+        var error = Assert.Throws<AblException>(() =>
+            RecipeStudy.Parse(RecipeStudy.ShotExample.Replace("\"fps\":30", "\"fps\":\"30\"")));
+        Assert.Contains("$.shot.fps", error.Message);
+        Assert.Contains("Omit view and studio", error.Message);
+    }
+
+    [Fact]
     public void RefuseAmbiguousOrUnboundedShots()
     {
         void Invalid(CameraShot shot) => Assert.Throws<AblException>(() => RecipeStudy.Plan(_request with { Shot = shot }));

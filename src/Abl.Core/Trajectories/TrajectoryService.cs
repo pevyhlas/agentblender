@@ -493,7 +493,8 @@ public sealed class TrajectoryService(
             renders.Add(outPath);
             if (progress != null) await progress(renders.Count).ConfigureAwait(false);
             if (passesPath is not null) passesPaths!.Add(passesPath);
-            labels.Add(VariantLabel(i, paramTable[i], Math.Min(plan.LongEdge, 256)));
+            labels.Add(VariantLabel(i, paramTable[i], Math.Min(plan.LongEdge, 256),
+                cameraShot: artifact.Ops.Count == 1 && artifact.Ops[0].Script == RecipeStudy.CameraSource));
         }
 
         var sheetPath = Path.Combine(outDir, "sheet.png");
@@ -579,7 +580,7 @@ public sealed class TrajectoryService(
         return merged;
     }
 
-    internal static string VariantLabel(int index, JsonObject parameters, int cell)
+    internal static string VariantLabel(int index, JsonObject parameters, int cell, bool cameraShot = false)
     {
         // sheet.py needs 4 px of inset, then 12 px per advance and 10 for the last glyph.
         // Keep complete fields within the cell even when the canvas extends beyond it.
@@ -590,7 +591,8 @@ public sealed class TrajectoryService(
         foreach (var (key, value) in parameters)
         {
             if (value is not JsonValue || key.Length + label.Length + 2 > capacity) continue;
-            var field = $" {key}:{value.ToJsonString().Trim('"')}";
+            // The camera fragment replaces the initialization preset after scene assembly.
+            var field = cameraShot && key == "view" ? " view:shot" : $" {key}:{value.ToJsonString().Trim('"')}";
             // An unsupported glyph (e.g. the percent sign) would silently disappear.
             if (label.Length + field.Length <= capacity &&
                 field.All(c => char.IsAsciiLetterOrDigit(c) || " -_.:/+".Contains(c)))
