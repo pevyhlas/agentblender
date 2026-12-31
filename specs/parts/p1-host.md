@@ -19,6 +19,10 @@ stages deliveries (R-08, J-04), serves inspection (R-09) and emits telemetry (R-
 [recipe contract](../architecture/recipe-authoring.md). The offline topic
 `library` and `abl-library` Skill use the same example. A dry run lists
 zero-based positions in the study index for each library entry.
+For assemblies the `assembly` topic and `abl-assembly` Skill demonstrate
+qualified edits. Impact includes the union of consuming rows across copies
+for each default property, after edits. Both total definition parts and
+expanded scene objects are limited to 32. See `AssemblyTests`.
 
 R-14: [study validation and selection](../architecture/recipe-authoring.md)
 live in `RecipeStudy`. P1 resolves a bounded plan before allocating an isolated

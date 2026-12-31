@@ -3,10 +3,36 @@
 ## Find the operation
 
 Run `abl recipe guide` offline. Read one topic with `abl recipe guide library`,
-`study` (relief), `select` (compare and freeze) or `deliver` (handoff).
+`assembly` (reusable parts), `study` (relief), `select` (compare and freeze) or `deliver` (handoff).
 `abl recipe guide --json` returns complete requests and supported material inputs.
 For an existing project, find the stored study and shared library before creating
 objects. Keep their exact spelling. Use `--json` and read fields by name.
+
+## Reusable assemblies
+
+On a host with `abl-assembly`, try the packaged request:
+
+```sh
+abl recipe guide --json | jq -c '.assembly' > signal.json
+abl recipe study --request signal.json --dry-run --json > plan.json
+jq '.impact["assemblies.beacon.objects.lamp.at"]' plan.json
+abl recipe study --request signal.json --json > comparison.json
+```
+
+Only row 1 uses the default lamp offset. Row 0 sets `top.lamp` locally.
+Add another instance with its own `at` and both rows use the default through
+that copy. Inspect `index` for target names. `impact` reports references;
+`batch.variants[].reused` reports actual CPU draft hits. Compare again after
+editing even an unused definition. Select with the new revision.
+
+Use the same library file across studies with `--library` as below, or inline
+it in `request` for MCP. Each assembly has `objects` only. References to
+geometry and materials use the merged tables. Use `relativeTo` within one
+assembly, never groups or nested instances. Instance translation applies once
+to the whole chain. `at` and `rotation` edits replace local vectors. Keep
+each `instance.part` within 48 characters including the dot, each placement
+and resolved coordinate within ±10, and both the total definition count in
+parts and expanded scene count at or below 32. Split larger studies.
 
 ## Shared appearance library
 
@@ -182,7 +208,7 @@ jq -e '.verification.pass' chosen.json
 
 MCP `recipe_study` and REST `POST /api/ops/recipe_study` accept `request`
 (the file contents as an object) and optional `out`. For planning add `dryRun:true`
-inside `request`. Skills-aware clients can discover `abl-study`, `abl-library`, `abl-select`
+inside `request`. Skills-aware clients can discover `abl-study`, `abl-library`, `abl-assembly`, `abl-select`
 and `abl-deliver` via `skills/list` after checking the extension. SDK 2.5.0
 handles negotiation. No client setup or skill files are written.
 

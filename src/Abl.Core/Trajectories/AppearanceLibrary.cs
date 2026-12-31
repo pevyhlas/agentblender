@@ -1,8 +1,11 @@
+using System.Text.Json.Serialization;
+
 namespace Abl.Core.Trajectories;
 
 public sealed record Studio(string View, string Lighting);
 public sealed record AppearanceLibrary(int Version, Dictionary<string, Finish>? Materials = null,
-    Dictionary<string, Geometry>? Geometry = null, Dictionary<string, Studio>? Studios = null);
+    Dictionary<string, Geometry>? Geometry = null, Dictionary<string, Studio>? Studios = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] Dictionary<string, PartAssembly>? Assemblies = null);
 
 public static partial class RecipeStudy
 {
@@ -20,8 +23,8 @@ public static partial class RecipeStudy
     {
         if (library == null) return scene;
         if (scene == null || library.Version != 1 ||
-            library.Materials == null && library.Geometry == null && library.Studios == null)
-            throw Invalid("library: use version 1 with scene and materials, geometry or studios");
+            library.Materials == null && library.Geometry == null && library.Studios == null && library.Assemblies == null)
+            throw Invalid("library: use version 1 with scene and materials, geometry, assemblies or studios");
         if (library.Studios != null)
         {
             Names(library.Studios, "studios", "library");
@@ -58,6 +61,21 @@ public static partial class RecipeStudy
                 (rows[i].Settings.Edits?.FirstOrDefault(e => e.Target == p.Key)?.Material ?? p.Value.Material) == key)).ToArray();
         foreach (var key in (library.Studios ?? []).Keys.Order(StringComparer.Ordinal))
             map["studios." + key] = indices.Where(i => rows[i].Settings.Studio == key).ToArray();
+        foreach (var (key, assembly) in (library.Assemblies ?? []).OrderBy(p => p.Key, StringComparer.Ordinal))
+        {
+            var copies = (scene.Instances ?? []).Where(p => p.Value.Assembly == key).Select(p => p.Key).ToArray();
+            var prefix = "assemblies." + key;
+            map[prefix] = copies.Length > 0 ? indices : [];
+            foreach (var part in assembly.Objects.Keys.Order(StringComparer.Ordinal))
+            {
+                var name = prefix + ".objects." + part + ".";
+                int[] Consumers(Func<PartEdit, bool> overrides) => indices.Where(i => copies.Any(copy =>
+                    rows[i].Settings.Edits?.Any(e => e.Target == copy + "." + part && overrides(e)) != true)).ToArray();
+                map[name + "material"] = Consumers(e => e.Material != null);
+                map[name + "at"] = Consumers(e => e.At != null);
+                map[name + "rotation"] = Consumers(e => e.Rotation != null);
+            }
+        }
         return map;
     }
 }

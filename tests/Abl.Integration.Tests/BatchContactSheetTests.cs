@@ -11,18 +11,25 @@ public class BatchContactSheetTests(BlenderFixture fixture)
     [Theory]
     [InlineData(false)]
     [InlineData(true)]
-    public async Task CompositionReusesOnlyUnchangedDraftsAndShipsFreshReplay(bool library)
+    [InlineData(true, true)]
+    public async Task CompositionReusesOnlyUnchangedDraftsAndShipsFreshReplay(bool library, bool assembly = false)
     {
         if (!fixture.BlenderAvailable) return;
         using var limit = new CancellationTokenSource(TimeSpan.FromMinutes(3));
         Task<StudyResult> Run(StudyRequest study, string? output = null) => RecipeStudy.RunAsync(study, output,
             fixture.Sessions, fixture.Trajectories, fixture.Deliveries, limit.Token);
-        var request = RecipeStudy.Parse(library ? RecipeStudy.LibraryExample : RecipeStudy.SceneExample)
+        var request = RecipeStudy.Parse(assembly ? RecipeStudy.AssemblyExample : library ? RecipeStudy.LibraryExample : RecipeStudy.SceneExample)
             with { Reuse = true, Render = new(Res: 64, Samples: 1) };
         var first = (await Run(request)).Batch!;
         Assert.All(first.Variants, v => Assert.False(v.Reused));
         File.WriteAllBytes(first.Renders[0], [1]);
-        if (library) request.Library!.Materials!["gold"].Color[0] = .25;
+        if (assembly)
+        {
+            var old = RecipeStudy.Plan(request);
+            request.Library!.Assemblies!["beacon"].Objects["lamp"].At[2] = .7;
+            Assert.Throws<Core.AblException>(() => RecipeStudy.Plan(request with { Select = "signal.low", Expected = old.Revision }));
+        }
+        else if (library) request.Library!.Materials!["gold"].Color[0] = .25;
         else request.Variants[1] = request.Variants[1] with { Lighting = "raking" };
         var second = await Run(request);
         Assert.True(second.Batch!.Variants[0].Reused);
