@@ -69,7 +69,7 @@ seconds, includes one frame of exposure and keeps the seed and lighting.
 Position and scale interpolate between exact endpoints with `linear`
 (default) or `smoothstep`. For longer paths plan separate batches and
 trim any repeated join in the project. Inspect `index[].camera` and check
-the framing on the sheet. No scene animation or video encoder runs here.
+the framing on the sheet. The scene remains static as the camera moves.
 
 Remove `--dry-run` to render. With `review:true`, a complete batch gives
 `review.sequence` with `key`, `length` and zero-based `frames` (file and
@@ -220,8 +220,8 @@ flat (a mark, lettering, a pixel sprite, an icon kit), use AGD and do not open a
 session for it. Anything ambiguous is settled against D-09 before work starts; AB does not
 offer a 2D fallback.
 
-AB does not offer motion rendering or the export of a family of stills. One delivery is one
-still.
+The camera study renders sampled stills. The project owns their assembly
+and playback. One delivery is one still.
 
 ## What the server tells an agent
 

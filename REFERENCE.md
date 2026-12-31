@@ -55,8 +55,9 @@ lighting and material studies, camera and angle exploration, and parametric vari
 (`batch_run` a params table, judge one contact sheet). Finished stills leave through
 `delivery_export` and go to AgentGraphicDesign (`agd`) as raster input. Flat 2D work belongs
 to AGD, not here: vector logos and marks, wordmarks and text outlines, pixel art, and icon
-and platform kits (ICO, ICNS, web). AgentBlender offers no motion rendering and no family
-export. The MCP server sends this guidance to agents on initialize (decision D-09 sets the
+and platform kits (ICO, ICNS, web). [Camera shots](docs/agent-guide.md#camera-shots)
+sample a static scene for comparison. Deliver each selected still separately.
+The MCP server describes the boundary on initialize (decision D-09 sets the
 boundary); the [agent guide](docs/agent-guide.md) has the working loop, the AGD handoff,
 troubleshooting and why the browser-based MCP Inspector cannot connect.
 
