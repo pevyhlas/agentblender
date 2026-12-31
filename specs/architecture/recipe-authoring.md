@@ -101,6 +101,12 @@ overrides. Re-run offline delivery verification; no automatic adoption by AGD.
 
 ## Theme evidence and replay
 
+For contextual review the host can project the effective study into a
+producer-neutral matrix of subjects, pixel sizes, themes and states. Stable
+keys identify the rows across reordering. The project keeps the returned
+revision and choice together. The receiver checks the supplied PNGs. No
+study, draft copy or measurement substitutes for verified still delivery.
+
 Check requested and effective material, lighting, camera and profile against the
 chosen style. Show exceptions and missing evidence separately. A passing preset
 check says nothing about subjective visual fit. A changed light can alter pixels
