@@ -194,11 +194,12 @@ public sealed partial class DaemonLifecycleTests
     [InlineData(false)]
     [InlineData(true)]
     [InlineData(true, true)]
-    public async Task StudyPlanMatchesOverAllThreeSurfacesWithoutOpeningASession(bool library, bool assembly = false)
+    [InlineData(false, false, true)]
+    public async Task StudyPlanMatchesOverAllThreeSurfacesWithoutOpeningASession(bool library, bool assembly = false, bool shot = false)
     {
         var (startCode, _, error) = await RunAsync(["daemon", "start", "--json", "--timeout", "60"]);
         Assert.True(startCode == 0, error);
-        var request = JsonNode.Parse(assembly ? Core.Trajectories.RecipeStudy.AssemblyExample :
+        var request = JsonNode.Parse(shot ? Core.Trajectories.RecipeStudy.ShotExample : assembly ? Core.Trajectories.RecipeStudy.AssemblyExample :
             library ? Core.Trajectories.RecipeStudy.LibraryExample : Core.Trajectories.RecipeStudy.Example)!.AsObject();
         if (assembly) request["review"] = true;
         var file = Path.Combine(PrivateDir("studies"), "study.json");
@@ -228,7 +229,7 @@ public sealed partial class DaemonLifecycleTests
         var text = Assert.IsType<ModelContextProtocol.Protocol.TextContentBlock>(Assert.Single(call.Content)).Text;
         Assert.True(JsonNode.DeepEquals(rest, JsonNode.Parse(text)), text);
         var resources = await mcp.ListResourcesAsync();
-        Assert.Equal(7, resources.Count(r => r.Uri.StartsWith("skill://abl-", StringComparison.Ordinal)));
+        Assert.Equal(8, resources.Count(r => r.Uri.StartsWith("skill://abl-", StringComparison.Ordinal)));
         await using var other = await McpClient.CreateAsync(new HttpClientTransport(new() { Endpoint = new Uri(http.BaseAddress, "/mcp") }));
         foreach (var (key, body) in Core.Trajectories.RecipeStudy.Guide)
         {
