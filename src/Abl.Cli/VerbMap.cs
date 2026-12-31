@@ -9,6 +9,7 @@ public static class VerbMap
     public static readonly IReadOnlyDictionary<(string, string), string> Verbs =
         new Dictionary<(string, string), string>
         {
+            [("project", "check")] = "project_check",
             [("session", "open")] = "session_open",
             [("session", "list")] = "session_list",
             [("session", "close")] = "session_close",

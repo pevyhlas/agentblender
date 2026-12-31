@@ -15,8 +15,13 @@ public sealed record DeliveryExportResult(string PayloadDir, string DescriptorPa
     [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
     public RenderDevice? Device { get; init; }
 }
+public sealed record StillHandoff(string Descriptor, string DescriptorSha256, string File, string Sha256,
+    int Width, int Height, string RecipeSnapshotSha256);
+
 public sealed record DeliveryVerifyResult(bool Pass, int Items, IReadOnlyList<string> Problems, string? Hint)
 {
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public StillHandoff? Handoff { get; init; }
     public bool PixelsDecoded => false;
     public bool Admitted => false;
     public bool ProvenanceVerified => false;

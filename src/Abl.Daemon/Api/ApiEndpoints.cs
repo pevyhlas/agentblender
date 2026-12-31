@@ -86,7 +86,7 @@ public static class ApiEndpoints
         };
 
     /// <summary>Study uses the raw JSON handler below so duplicate fields survive validation.</summary>
-    public static IReadOnlyList<string> Ops { get; } = [.. Handlers.Keys, "recipe_study"];
+    public static IReadOnlyList<string> Ops { get; } = [.. Handlers.Keys, "recipe_study", "project_check"];
 
     public static void Map(WebApplication app)
     {
@@ -133,6 +133,17 @@ public static class ApiEndpoints
     {
         try
         {
+            if (op == "project_check")
+            {
+                var report = await AblTelemetry.RunAsync(op, null, null, () =>
+                {
+                    if (input is not { ValueKind: JsonValueKind.Object } obj || obj.EnumerateObject().Count() != 1 ||
+                        !obj.TryGetProperty("request", out var requirements))
+                        throw new AblException("bad_request", "expected request only");
+                    return Task.FromResult(ProjectCheck.Run(requirements));
+                }, PayloadSizing.JsonBytes);
+                return (200, JsonSerializer.Serialize(report, Json));
+            }
             if (op == "recipe_study")
             {
                 var response = await AblTelemetry.RunAsync(op, null, null, async () =>

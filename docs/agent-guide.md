@@ -8,6 +8,49 @@ Run `abl recipe guide` offline. Read one topic with `abl recipe guide library`,
 For an existing project, find the stored study and shared library before creating
 objects. Keep their exact spelling. Use `--json` and read fields by name.
 
+## Check a project
+
+Use the project's existing requirements. To start a new one:
+
+```sh
+abl recipe guide --json | jq .project > scene.requirements.json
+abl project check --request scene.requirements.json --json
+```
+
+The v1 example requests `recipe.study`, `scene.assemblies` and `delivery.handoff`.
+Add `package` (for example `1.0.0-experimental.6`) and `revision` (40 lowercase
+hex digits) from independently approved pins. Commit this small file with the
+study. Only `version:1` and `tool:"abl"` are mandatory. Use UTF-8 JSON up to
+16 KiB, unique fields, and at most 32 distinct `requires` names. Package and
+capability names have 1–80 ASCII letters, digits, dots, underscores or hyphens.
+
+CLI checks the local installation without contacting a daemon. Exit 0 means
+match, 1 means mismatch, 2 means invalid request. For REST or MCP, pass the
+same object inline as `request` to `project_check` to check the **serving**
+build. Read `pass` and `problems` on each host. A mismatch is a completed
+assessment. The `revision` comes from Core build metadata; `unknown` never
+matches a pin. `abl --version --json` also lists the package version as
+`version`, the revision and the capabilities. A missing or unreadable
+worker manifest yields a null digest. Check bundle hashes separately, keep a
+clean source checkout for source builds and run `abl doctor` for worker health.
+
+After selection run `abl delivery verify GENERATION --json`. A passing result
+includes `handoff`. Resolve its `descriptor` and `file` from that generation.
+Retain the original generation, descriptor digest, PNG `sha256` and
+`recipeSnapshotSha256`. A receiver must independently verify the descriptor
+and decode the pixels. For example, with AgentGraphicDesign experimental.6:
+
+```sh
+abl delivery verify "$generation" --json > checked.json
+pin=$(jq -er 'select(.pass) | .handoff.sha256' checked.json)
+agd assets verify "$generation/payload/artifact.json" -f json
+agd design link "$generation/payload/still.png" --target icons.signal --expected "$pin" -o candidate
+```
+
+Stop on any failure. Inspect `candidate` before adopting a pin. The handoff
+establishes internal consistency only. Rights, source replay, visual approval
+and receiver admission remain independent.
+
 ## Reusable assemblies
 
 On a host with `abl-assembly`, try the packaged request:
@@ -208,7 +251,7 @@ jq -e '.verification.pass' chosen.json
 
 MCP `recipe_study` and REST `POST /api/ops/recipe_study` accept `request`
 (the file contents as an object) and optional `out`. For planning add `dryRun:true`
-inside `request`. Skills-aware clients can discover `abl-study`, `abl-library`, `abl-assembly`, `abl-select`
+inside `request`. Skills-aware clients can discover `abl-project`, `abl-study`, `abl-library`, `abl-assembly`, `abl-select`
 and `abl-deliver` via `skills/list` after checking the extension. SDK 2.5.0
 handles negotiation. No client setup or skill files are written.
 

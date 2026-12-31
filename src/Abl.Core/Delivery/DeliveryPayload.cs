@@ -67,7 +67,13 @@ public static class DeliveryPayload
             problems.Add(ex is AblException a ? a.Message : "delivery file missing or unreadable");
         }
         return new(problems.Count == 0, 1, problems,
-            problems.Count == 0 ? null : "restore this generation or export a new one; verification does not repair files");
+            problems.Count == 0 ? null : "restore this generation or export a new one; verification does not repair files")
+        {
+            Handoff = problems.Count == 0 ? new(
+                $"{DeliveryService.PayloadDirName}/{AgdStillDescriptor.FileName}", descriptor.DescriptorSha256,
+                $"{DeliveryService.PayloadDirName}/{item.File}", item.Sha256, item.Framing.Width, item.Framing.Height,
+                descriptor.RecipeSnapshotSha256) : null
+        };
     }
 
     public static DeliveryListResult List(string directory)

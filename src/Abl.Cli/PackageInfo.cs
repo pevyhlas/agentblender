@@ -1,7 +1,6 @@
 using System.Text.Json.Nodes;
 using Abl.Core;
 using Abl.Core.Config;
-using Abl.Core.Workers;
 
 namespace Abl.Cli;
 
@@ -14,26 +13,18 @@ public static class PackageInfo
 {
     public static JsonObject ToJson(string packageDirectory)
     {
-        string? manifest;
-        try
-        {
-            manifest = WorkerManifest.Read(packageDirectory)?.Digest();
-        }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidDataException)
-        {
-            manifest = null; // `abl doctor --check worker.files` says why
-        }
-
         return new JsonObject
         {
             ["tool"] = "abl",
             ["version"] = AblVersion.Current,
+            ["revision"] = AblVersion.Revision,
+            ["capabilities"] = System.Text.Json.JsonSerializer.SerializeToNode(ProjectCheck.Capabilities),
             ["supportedBlender"] = new JsonObject
             {
                 ["line"] = SupportedBlender.Line,
                 ["reference"] = SupportedBlender.Reference.ToString(),
             },
-            ["worker"] = new JsonObject { ["manifestDigest"] = manifest },
+            ["worker"] = new JsonObject { ["manifestDigest"] = ProjectCheck.ManifestDigest(packageDirectory) },
         };
     }
 }

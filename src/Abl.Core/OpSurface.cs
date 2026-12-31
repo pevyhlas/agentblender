@@ -8,6 +8,7 @@ public static class OpSurface
 {
     public static readonly IReadOnlyList<string> All =
     [
+        "project_check",
         "session_open",
         "session_list",
         "session_close",

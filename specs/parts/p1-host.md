@@ -15,6 +15,14 @@ stages deliveries (R-08, J-04), serves inspection (R-09) and emits telemetry (R-
 
 ### Installed studies
 
+Project setup (P1.B-01) compares exact package, source revision and capability
+requirements against the executing host, without opening sessions. Consumer
+setup previously inspected assembly bytes to distinguish same-version builds.
+Passing verification (P1.B-26) returns a generation-relative handoff from the
+checked receipt; the receiver still owns decoding and adoption. See
+[requirements](../../docs/agent-guide.md#check-a-project), `ProjectCheckTests`
+and `DeliveryVerifyTests`.
+
 `AppearanceLibrary` v1 shares finishes, geometry and studio presets via the
 [recipe contract](../architecture/recipe-authoring.md). The offline topic
 `library` and `abl-library` Skill use the same example. A dry run lists

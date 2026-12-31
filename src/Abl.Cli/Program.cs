@@ -30,7 +30,7 @@ if (args is ["recipe", "guide", var topic] && topic != "--json")
 {
     if (!RecipeStudy.Guide.TryGetValue("abl-" + topic, out var guide))
     {
-        Console.Error.WriteLine("Use abl recipe guide with study, library, assembly, select or deliver.");
+        Console.Error.WriteLine("Use abl recipe guide with project, study, library, assembly, select or deliver.");
         return 2;
     }
     Console.WriteLine(guide);
@@ -47,6 +47,7 @@ if (args is ["recipe", "guide", "--json"])
     Console.WriteLine(JsonSerializer.Serialize(new { skills = RecipeStudy.Guide, example = JsonNode.Parse(RecipeStudy.Example),
         scene = JsonNode.Parse(RecipeStudy.SceneExample), library = JsonNode.Parse(RecipeStudy.LibraryExample),
         assembly = JsonNode.Parse(RecipeStudy.AssemblyExample),
+        project = JsonNode.Parse(ProjectCheck.Example),
         capabilities = new { materials = new[] { "linear RGB", "metallic", "roughness" }, studio = new[] { "view", "lighting" },
             unsupported = new[] { "shader graphs", "textures", "custom lights" } } }));
     return 0;
@@ -132,6 +133,26 @@ Console.CancelKeyPress += cancelHandler;
 
 try
 {
+    if (op == "project_check")
+    {
+        if (args is not [_, _, "--request", _, "--json"] and not [_, _, "--request", _] ||
+            args[3].StartsWith("--", StringComparison.Ordinal))
+            throw new UsageException("project check --request FILE [--json]");
+        var result = await AblTelemetry.RunAsync(op, null, null, async () =>
+        {
+            await using var file = File.OpenRead(args[3]);
+            var bytes = new byte[ProjectCheck.MaxBytes + 1];
+            var read = await file.ReadAtLeastAsync(bytes, bytes.Length, false, cancellation.Token);
+            return ProjectCheck.Parse(bytes.AsMemory(0, read));
+        }, PayloadSizing.JsonBytes);
+        if (args.Length == 5) Console.WriteLine(JsonSerializer.Serialize(result, JsonSerializerOptions.Web));
+        else
+        {
+            Console.WriteLine($"abl {result.Package} {result.Revision}: {(result.Pass ? "pass" : "fail")}");
+            foreach (var problem in result.Problems) Console.WriteLine(problem);
+        }
+        return result.Pass ? 0 : 1;
+    }
     if (op != "recipe_study" && args.Skip(2).Contains("--dry-run"))
         throw new UsageException($"--dry-run is unsupported for {args[0]} {args[1]}");
     if (op == "checkpoint_prune" && args.Skip(2).Any(arg => arg is not ("--force" or "--json")))
@@ -287,6 +308,11 @@ catch (AblException ex)
 {
     Console.Error.WriteLine($"abl: {ex.Kind}: {ex.Message}");
     if (ex.Hint is not null) Console.Error.WriteLine("  hint: " + ex.Hint);
+    return 2;
+}
+catch (Exception ex) when (op == "project_check" && ex is IOException or UnauthorizedAccessException or ArgumentException or NotSupportedException)
+{
+    Console.Error.WriteLine("abl: cannot read project requirements; check --request FILE");
     return 2;
 }
 catch (Exception ex) when (op == "recipe_study" && baseUrl == null &&
@@ -791,7 +817,8 @@ static void PrintUsage()
           abl daemon install-service [--dry-run] [--enable-at-login] [--json]
                                                     systemd user unit / launchd agent (only DOTNET_ROOT)
           abl daemon uninstall-service [--json]     remove it (refused while it runs)
-          abl --version [--json]                    version; --json adds the Blender line and worker digest
+          abl --version [--json]                    version; --json adds revision, capabilities, Blender line and worker digest
+          abl project check --request FILE [--json] check local requirements without a daemon
 
           Add --json to session open/list/close, scene exec/preview, trajectory freeze,
           render final or batch run for one JSON response (daemon errors on stderr).
