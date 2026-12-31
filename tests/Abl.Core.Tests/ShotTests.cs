@@ -32,6 +32,33 @@ public sealed class ShotTests
     }
 
     [Fact]
+    public void OverlapKeepsAbsoluteSamplesAndLocalSheetCellsButChangesSelection()
+    {
+        var shot = _request.Shot! with { Count = 96, Via = [new(90, "a")], To = "A", Window = new(84, 12) };
+        var whole = RecipeStudy.Plan(_request with { Shot = shot });
+        var slice = _request with { Shot = shot with { Window = new(94, 2) } };
+        var plan = RecipeStudy.Plan(slice);
+        Assert.Equal("beacon.arc_f94", plan.Index[0].Target);
+        Assert.Equal(0, plan.Index[0].Column);
+        Assert.Equal(94, plan.Index[0].Camera!.Frame);
+        Assert.Equal(whole.Index[10].Camera!.Pose.At, plan.Index[0].Camera!.Pose.At);
+        Assert.Equal(-2, plan.Index[1].Camera!.Pose.At[0]);
+        Assert.NotEqual(whole.Revision, plan.Revision);
+        Assert.Throws<AblException>(() => RecipeStudy.Plan(slice with { Select = plan.Index[0].Target, Expected = whole.Revision }));
+        Assert.Throws<AblException>(() => RecipeStudy.Plan(slice with { Select = whole.Index[0].Target, Expected = plan.Revision }));
+        void Reject(CameraShot bad) => Assert.Throws<AblException>(() => RecipeStudy.Plan(_request with { Shot = bad }));
+        Reject(shot with { Count = 97 });
+        Reject(shot with { Via = [new(2, "unknown")] });
+        Reject(shot with { Via = Enumerable.Range(1, 17).Select(i => new CameraKey(i, "A")).ToArray() });
+        Reject(shot with { Window = new(-1, 2) });
+        Reject(shot with { Window = new(0, 0) });
+        Reject(shot with { Window = new(0, 13) });
+        Reject(shot with { Window = new(int.MaxValue, 2) });
+        Reject(shot with { Window = new(95, 2) });
+        Assert.Single(RecipeStudy.Plan(slice with { Shot = shot with { Window = new(95, 1) } }).Index);
+    }
+
+    [Fact]
     public void NamedEndpointsKeepLightAndInvalidateSelection()
     {
         var plan = RecipeStudy.Plan(_request);

@@ -4,9 +4,11 @@ namespace Abl.Core.Trajectories;
 
 public sealed record CameraPose(double[] At, double Scale);
 public sealed record CameraKey(int Frame, string Pose);
+public sealed record CameraWindow(int Start, int Count);
 public sealed record CameraShot(Dictionary<string, CameraPose> Poses, string From, string To,
     int Count, int Fps, string Curve = "linear",
-    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] CameraKey[]? Via = null);
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] CameraKey[]? Via = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] CameraWindow? Window = null);
 public sealed record CameraSample(int Frame, int Fps, CameraPose Pose);
 
 public static partial class RecipeStudy
@@ -40,9 +42,12 @@ public static partial class RecipeStudy
         }
         if (!shot.Poses.TryGetValue(shot.From, out var from) || !shot.Poses.TryGetValue(shot.To, out var to))
             throw Invalid("shot.from and shot.to must refer to named poses with exact case");
-        if (shot.Count is < 2 or > 12 || shot.Fps is < 1 or > 60 || 48000 % shot.Fps != 0 ||
+        if (shot.Count is < 2 or > 96 || shot.Fps is < 1 or > 60 || 48000 % shot.Fps != 0 ||
             shot.Curve is not ("linear" or "smoothstep" or "easeIn" or "easeOut"))
-            throw Invalid("shot: use 2..12 frames, linear, smoothstep, easeIn or easeOut, and an integral fps 1..60 dividing 48000");
+            throw Invalid("shot: use 2..96 frames, linear, smoothstep, easeIn or easeOut, and an integral fps 1..60 dividing 48000");
+        var window = shot.Window ?? new CameraWindow(0, shot.Count);
+        if (window.Count is < 1 or > 12 || window.Start < 0 || window.Start > shot.Count - window.Count)
+            throw Invalid("shot.window: supply a zero-based start and count of 1..12 within the shot; required beyond 12 frames");
         if (shot.Via?.Length > 16) throw Invalid("shot.via: at most 16 interior keys");
         var keys = new List<(int Frame, CameraPose Pose)> { (0, from) };
         foreach (var key in shot.Via ?? [])
@@ -70,7 +75,7 @@ public static partial class RecipeStudy
             double Mix(double a, double b) => a + (b - a) * t;
             return new(a.At.Zip(b.At, Mix).ToArray(), Mix(a.Scale, b.Scale));
         }
-        samples = Enumerable.Range(0, shot.Count).Select(i => new CameraSample(i, shot.Fps, At(i))).ToArray();
+        samples = Enumerable.Range(window.Start, window.Count).Select(i => new CameraSample(i, shot.Fps, At(i))).ToArray();
         return request with
         {
             Variants = samples.Select(s => template with
