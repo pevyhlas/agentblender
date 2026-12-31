@@ -30,7 +30,7 @@ if (args is ["recipe", "guide", var topic] && topic != "--json")
 {
     if (!RecipeStudy.Guide.TryGetValue("abl-" + topic, out var guide))
     {
-        Console.Error.WriteLine("Use abl recipe guide with project, study, library, assembly, select or deliver.");
+        Console.Error.WriteLine("Use abl recipe guide with project, study, review, library, assembly, select or deliver.");
         return 2;
     }
     Console.WriteLine(guide);

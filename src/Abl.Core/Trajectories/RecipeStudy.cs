@@ -17,13 +17,15 @@ public sealed record StudyRender(string Engine = "cycles_cpu", int Seed = 7, int
 public sealed record StudyRequest(string Study, string Recipe, string Style, StudyVariant[] Variants,
     StudyRender Render, string? Select = null, string? Expected = null, bool DryRun = false, int Version = 1,
     Composition? Scene = null, bool Reuse = false,
-    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] AppearanceLibrary? Library = null);
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] AppearanceLibrary? Library = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] bool Review = false);
 public sealed record StudyRow(string Target, int Row, int Column, StudyVariant Settings, string[] Deviations);
 public sealed record StudyProgress(string[] Completed, string Artifact, string? LastCheckpoint, string Output);
 public sealed record StudyResult(string Revision, string RecipeVersion, StudyRender Render, StudyRow[] Index,
     string? Selection, string? Artifact = null, string? Checkpoint = null, BatchResult? Batch = null,
     DeliveryExportResult? Delivery = null, DeliveryVerifyResult? Verification = null,
-    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] Dictionary<string, int[]>? Impact = null)
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] Dictionary<string, int[]>? Impact = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] StudyReview? Review = null)
 {
     public string Evidence => Artifact == null ? "missing: dry run" : Index[0].Settings.Material == null ?
         "Checked before rendering: part names, transforms, shader inputs, orthographic scale, camera and light position, light energy and size. Relief profile inapplicable. Framing and artistic fit require review." :
@@ -41,6 +43,7 @@ public static partial class RecipeStudy
         """;
     public static readonly IReadOnlyDictionary<string, string> Guide = new Dictionary<string, string>
     {
+        ["abl-review"] = "Review variants across studies. Set review:true inside the recipe_study request. Dry runs plan subjects only. Keep review.subjects and review.captures with the returned revision. Copy the review subdirectory beside each sheet into separate before and after roots. Compare by subject.size.theme.state, never file order. Review copies are drafts. For a selection use select and expected, then out. Require verification.pass; selected capture paths start at the generation root. Retain the generation and verify pixels independently.",
         ["abl-project"] = "Check project requirements and hand off a verified still. Compare the serving host via project_check with request " + ProjectCheck.Example +
             ". Add package and revision from trusted project pins. Check the local CLI separately with abl project check --request FILE --json. Stop on pass:false. Run doctor for worker health. After selection, delivery_verify on the completed generation returns handoff only on pass. Resolve its descriptor and file relative to the generation. Verify the descriptor and decoded samples with the receiver, then use the exact sha256 for a detached link. Retain the whole generation.",
         ["abl-assembly"] = "Place reusable groups of parts in a scene. For recipe_study set request.dryRun to true in this request: " + AssemblyExample +
@@ -168,13 +171,14 @@ public static partial class RecipeStudy
             return new StudyRow($"{request.Study}.{v.Key}", i / 3, i % 3, v, [.. deviations]);
         }).ToArray();
         var version = Digest(request.Scene == null ? Source : CompositionSource);
-        var bound = request with { Variants = index.Select(row => row.Settings).ToArray(), Select = null, Expected = null, DryRun = false, Reuse = false };
+        var bound = request with { Variants = index.Select(row => row.Settings).ToArray(), Select = null, Expected = null, DryRun = false, Reuse = false, Review = false };
         var revision = Digest(version + JsonSerializer.Serialize(bound, Strict));
         if (request.Select != null && !index.Any(row => row.Target == request.Select)) throw Invalid("unknown selection target");
         if (request.Select != null && request.Expected == null || request.Expected != null && request.Expected != revision)
             throw Invalid("missing or stale study revision; inspect the sheet again");
         return new(revision, version, r, index, request.Select,
-            Impact: request.Library == null ? null : Dependencies(request.Library, scene!, index));
+            Impact: request.Library == null ? null : Dependencies(request.Library, scene!, index),
+            Review: request.Review ? StudyReview.Plan(request, revision) : null);
     }
 
     private static JsonObject Parameters(StudyRow row) => new()
@@ -224,15 +228,15 @@ public static partial class RecipeStudy
                             name, plan.Checkpoint, directory!)) ?? Task.CompletedTask;
                     },
                     outputDirectory: dir => directory = dir, reuseComposition: request.Reuse);
-                return plan with { Batch = batch };
+                return plan with { Batch = batch, Review = plan.Review?.Drafts(batch, ct) };
             }
-            if (output == null) return plan;
+            if (output == null) return plan.Review == null ? plan : plan with { Review = plan.Review with { Kind = "frozen" } };
             // No overlay: the digest in the bundle belongs to the actual selected variant.
             var result = await delivery.ExportAsync(name, output, [], r.Engine, r.Res, r.Samples, r.Seed, 1, ct);
             generation = Path.GetDirectoryName(result.PayloadDir)!;
             var verification = DeliveryPayload.Verify(generation);
             if (!verification.Pass) throw new AblException("verification_failed", "Published generation failed verification; do not adopt.");
-            return plan with { Delivery = result, Verification = verification };
+            return plan with { Delivery = result, Verification = verification, Review = plan.Review?.Delivered(verification) };
         }
         catch (Exception ex) when (ex is AblException or OperationCanceledException or IOException or UnauthorizedAccessException)
         {

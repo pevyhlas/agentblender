@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+Experimental.7 adds opt-in [study review](docs/agent-guide.md#review-a-study)
+with variant keys, detached draft copies and verified selection pins.
+Existing study digests, worker files and delivery inventories stay unchanged.
+
 Experimental.6 adds `abl project check`, source revision and capability
 discovery, and a verified delivery handoff. See `abl recipe guide project`.
 Plain version output, worker sources and the generation format stay unchanged.

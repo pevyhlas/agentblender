@@ -8,6 +8,10 @@ Owner, art tools conversation 2026-12-31: “lets go with .7”. Agents currentl
 correlate draft file positions and choices manually. Raw worker PNG metadata
 is unsuitable for the strict screenshot receiver. Give projects portable
 labels, review copies and pins. No existing inbox decision is required.
+Usage basis: the experimental.6 installed CPU assembly exercise on
+`3c3638e` produced two numbered draft paths, separate target rows and
+ancillary PNG chunks including text. Check the extra payload and latency of
+the optional projection with local `recipe_study` spans (R-10, D-08).
 
 ## Spec edits
 
@@ -53,6 +57,9 @@ contract. Preserve existing behavior without opt-in.
 ## Checks
 
 All review lenses apply. Use isolated runtime and installed tools. Verify untouched worker.
+Compare an identical dry run with and without review using an in-process
+listener. Record outcome, tier, elapsed time and bytes, with no exporter,
+project content or new metric labels. Preserve the contract in the public guide.
 
 ## Acceptance
 
@@ -61,9 +68,10 @@ All review lenses apply. Use isolated runtime and installed tools. Verify untouc
 | A1 | R-14, Q-03 | Dry run, selection, stale input, reorder and unchanged revision | 0 | NOT_RUN |
 | A2 | Q-02, Q-04, P1.B-26 | Draft bytes, hashes, bounds and verified selected generation | 0 | NOT_RUN |
 | A3 | R-01, P1.B-01 | Installed guide, CLI, REST, MCP and CPU study | 0 | NOT_RUN |
+| A4 | R-10, C-05 | Local operation spans and payload delta, no content | 0 | NOT_RUN |
 
 ## State
 
-**Step**: design
-**Waiting on**: independent design review
+**Step**: implementation
+**Waiting on**: study implementation and local evidence
 **Next**: Plan and test on 032-study-review. Branch publication and gated merge authorized. No holds, worker changes, publication of releases or rollout.
