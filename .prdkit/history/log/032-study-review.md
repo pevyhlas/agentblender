@@ -1,0 +1,1 @@
+- 2026-12-31 032-study-review: Compare named study variants — P1.B-01, R-10 — CPU checked, no worker change — #35
