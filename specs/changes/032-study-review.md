@@ -65,13 +65,13 @@ project content or new metric labels. Preserve the contract in the public guide.
 
 | Item | Proves | Check | Attempts | Result |
 |------|--------|-------|----------|--------|
-| A1 | R-14, Q-03 | Dry run, selection, stale input, reorder and unchanged revision | 0 | NOT_RUN |
-| A2 | Q-02, Q-04, P1.B-26 | Draft bytes, hashes, bounds and verified selected generation | 0 | NOT_RUN |
-| A3 | R-01, P1.B-01 | Installed guide, CLI, REST, MCP and CPU study | 0 | NOT_RUN |
-| A4 | R-10, C-05 | Local operation spans and payload delta, no content | 0 | NOT_RUN |
+| A1 | R-14, Q-03 | StudyReviewTests and historical revision goldens | 1 | PASS |
+| A2 | Q-02, Q-04, P1.B-26 | Ten CPU draft copies and two selected generations at b2df257 | 1 | PASS |
+| A3 | R-01, P1.B-01 | Installed guide, CLI, REST, MCP and three CPU composition checks | 1 | PASS |
+| A4 | R-10, C-05 | Local operation spans 877 to 1197 bytes, ok/none, no content | 1 | PASS |
 
 ## State
 
-**Step**: implementation
-**Waiting on**: study implementation and local evidence
-**Next**: Plan and test on 032-study-review. Branch publication and gated merge authorized. No holds, worker changes, publication of releases or rollout.
+**Step**: review
+**Waiting on**: final-head independent review and required CI
+**Next**: Close with evidence on PR. Branch publication and gated merge authorized. No holds, worker changes, publication of releases or rollout.
