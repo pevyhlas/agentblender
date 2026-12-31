@@ -68,15 +68,15 @@ safety, licensing, tests, real rendering and operations.
 
 | Item | Proves | Check | Attempts | Result |
 |------|--------|-------|----------|--------|
-| A1 | Q-02, Q-04 | edits, names, invalid assemblies, bounded expansion and impact | 0 | NOT_RUN |
-| A2 | Q-03 | effective reuse, expected revision, real CPU and replay evidence | 0 | NOT_RUN |
-| A3 | C-08 | shared API and installed examples, package verification | 0 | NOT_RUN |
+| A1 | Q-02, Q-04 | 29e0fc2 Linux x64 build and 1,133 checks passed, one filesystem skip | 1 | PASS |
+| A2 | Q-03 | 29e0fc2 Blender 5.2.1 CPU, three cold/reuse, selection, delivery and replay cases passed | 1 | PASS |
+| A3 | C-08 | 51062d5 Linux x64 installed CLI/MCP guide, dry run and CPU delivery passed after updating four-Skill fixture to five | 2 | PASS |
 
 ## State
 
-**Step**: design
-**Waiting on**: nothing
-**Next**: Independent design review; 030-assemblies. No publication.
+**Step**: review
+**Waiting on**: final independent review and CI
+**Next**: Close for exact-head review of [PR 33](https://github.com/pevyhlas/agentblender/pull/33). No publication.
 <!-- Keep remaining obligations here. Link evidence; don't transcribe the PR timeline. -->
 <!-- Set Step to specified for a spec-only PR that leaves delivery tasks open (workflows/change.md). -->
 <!-- For a T3 spec record newly delegating delivery: **Feature status**: pending -->
