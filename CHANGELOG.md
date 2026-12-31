@@ -6,6 +6,7 @@ Compose procedural scenes using named geometry, finishes, groups and relative pl
 Edit individual objects per variant, compare one sheet and freeze the selected scene.
 Opt-in local CPU draft reuse reports hits separately. Delivery and replay always run fresh.
 Existing worker modules and the protocol are unchanged.
+Use manual daemon startup on Linux x64 with Cycles CPU. Service installation remains unqualified.
 
 **Upgrading from experimental.1:** Study revisions now include the expanded settings.
 For a saved relief choice, remove `select` and `expected`, render the comparison

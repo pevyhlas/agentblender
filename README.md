@@ -59,7 +59,8 @@ Keep the daemon on loopback. See [security](SECURITY.md).
 ## Status
 
 **Experimental.** [Download the prereleases](https://github.com/pevyhlas/agentblender/releases)
-or build from source. Linux x64 with Cycles CPU is qualified. OptiX and macOS/Metal
+or build from source. Experimental.2 covers manual daemon startup on Linux x64
+with Cycles CPU. Service installation remains unqualified. OptiX and macOS/Metal
 qualification remain open. No Windows daemon host, motion rendering or family delivery.
 See [named compositions](docs/agent-guide.md#named-compositions) for the experimental.2 workflow.
 See [readiness and roadmap](docs/public-readiness.md), [changelog](CHANGELOG.md) and
