@@ -46,7 +46,8 @@ public static partial class RecipeStudy
     public static readonly IReadOnlyDictionary<string, string> Guide = new Dictionary<string, string>
     {
         ["abl-shot"] = "Sample a camera move over a fixed scene. Try dryRun:true on recipe_study with " + ShotExample +
-            " Use one variant with lighting and no view or studio. Aim is [0,0,0.2]; coordinates -10..10, y <= -0.25, scale 0.1..20. Choose 2..12 frames, linear or smoothstep, fps 1..60 dividing 48000. Inspect index[].camera at frame/fps. Compare with review:true. Keep review.sequence and its review folder together for a draft timeline at review.fps. Select each needed frame with its exact target and expected revision; verify delivery and retain each generation before production.",
+            " Use one variant with lighting and no view or studio. Aim is [0,0,0.2]; coordinates -10..10, y <= -0.25, scale 0.1..20. Choose 2..96 frames, linear, smoothstep, easeIn or easeOut, fps 1..60 dividing 48000. Add up to 16 interior keys like shot.via=[{\"frame\":2,\"pose\":\"left\"}]. " +
+            "Set shot.window={\"start\":0,\"count\":12} for a longer track; 1..12 samples per window. Inspect index[].camera at absolute frame/fps. With review:true combine draft review.sequence frames only for matching review.track.sha256 and fps, identical overlap pins and no gaps. Keep review folders with the sequences. Select each needed frame with its exact target and that window's expected revision; verify delivery and retain each generation before production.",
         ["abl-review"] = "Review variants across studies. Set review:true inside the recipe_study request. Dry runs plan subjects only. Keep review.subjects and review.captures with the returned revision. Copy the review subdirectory beside each sheet into separate before and after roots. Compare by subject.size.theme.state, never file order. Review copies are drafts. For a selection use select and expected, then out. Require verification.pass; selected capture paths start at the generation root. Retain the generation and verify pixels independently.",
         ["abl-project"] = "Check project requirements and hand off a verified still. Compare the serving host via project_check with request " + ProjectCheck.Example +
             ". Add package and revision from trusted project pins. Check the local CLI separately with abl project check --request FILE --json. Stop on pass:false. Run doctor for worker health. After selection, delivery_verify on the completed generation returns handoff only on pass. Resolve its descriptor and file relative to the generation. Verify the descriptor and decoded samples with the receiver, then use the exact sha256 for a detached link. Retain the whole generation.",
@@ -120,7 +121,7 @@ public static partial class RecipeStudy
         catch (JsonException ex)
         {
             if (ex.Path == "$.shot" || ex.Path?.StartsWith("$.shot.", StringComparison.Ordinal) == true)
-                throw Invalid($"{ex.Path}: expected shot poses, from, to, count, fps and optional curve. Omit view and studio. See abl recipe guide shot.");
+                throw Invalid($"{ex.Path}: expected shot poses, from, to, count, fps and optional curve, via or window. Omit view and studio. See abl recipe guide shot.");
             throw Invalid($"{ex.Path}: invalid study input. Scene variants use key, studio or view and lighting, and edits; relief variants use key, material, view, lighting and profile. Library finishes support linear RGB color, metallic and roughness only.");
         }
     }
@@ -132,6 +133,7 @@ public static partial class RecipeStudy
         if (request.Version != 1 || request.Recipe != (request.Scene == null ? "relief" : "scene") ||
             request.Style != "inventory" || !Key().IsMatch(request.Study))
             throw Invalid("expected version 1, recipe relief or scene with scene data, style inventory and a simple study key");
+        var original = request;
         request = ExpandShot(request, out var samples);
         var scene = Merge(request.Scene, request.Library);
         if (scene != null)
@@ -187,9 +189,16 @@ public static partial class RecipeStudy
         if (request.Select != null && !index.Any(row => row.Target == request.Select)) throw Invalid("unknown selection target");
         if (request.Select != null && request.Expected == null || request.Expected != null && request.Expected != revision)
             throw Invalid("missing or stale study revision; inspect the sheet again");
+        var review = request.Review ? StudyReview.Plan(request, revision) : null;
+        if (review != null && original.Shot is { Window: { } window } shot)
+        {
+            var full = bound with { Variants = original.Variants, Shot = shot with { Window = null } };
+            var digest = Digest("track.v1:" + version + JsonSerializer.Serialize(full, Strict));
+            review = review with { Track = new(digest, shot.Count, window.Start, window.Count) };
+        }
         return new(revision, version, r, index, request.Select,
             Impact: request.Library == null ? null : Dependencies(request.Library, scene!, index),
-            Review: request.Review ? StudyReview.Plan(request, revision) : null);
+            Review: review);
     }
 
     private static string RecipeSource(StudyRequest request) =>

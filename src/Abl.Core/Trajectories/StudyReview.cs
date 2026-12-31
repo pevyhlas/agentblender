@@ -8,13 +8,15 @@ public sealed record ReviewSize(int Width, int Height);
 public sealed record ReviewSubject(Dictionary<string, ReviewSize> Sizes, string[] Themes, string[] States);
 public sealed record ReviewPin(string File, string Sha256);
 public sealed record ReviewSequence(string Key, int Length, Dictionary<string, ReviewPin> Frames);
+public sealed record ReviewTrack(string Sha256, int Length, int Start, int Count);
 
 /// <summary>Portable, case-sensitive study evidence. Only the receiver can attest decoded samples.</summary>
 public sealed record StudyReview(int Version, string Revision, string Kind, string? Selection,
     Dictionary<string, ReviewSubject> Subjects, Dictionary<string, ReviewPin> Captures,
     Dictionary<string, string>? OriginalSha256 = null, string? RecipeSnapshotSha256 = null,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] int? Fps = null,
-    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] ReviewSequence? Sequence = null)
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] ReviewSequence? Sequence = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] ReviewTrack? Track = null)
 {
     internal static StudyReview Plan(StudyRequest request, string revision)
     {
@@ -74,6 +76,8 @@ public sealed record StudyReview(int Version, string Revision, string Kind, stri
                 var header = PngReader.Parse(normalized);
                 if (header.Width != size.Width || header.Height != size.Height)
                     throw new AblException("review_failed", "Unexpected draft dimensions.");
+                // Batch files and sheet cells are local; handoff names are absolute within the track.
+                if (Track != null) file = FormattableString.Invariant($"v{Track.Start + i:D2}.png");
                 using var output = new FileStream(Path.Combine(stage, file), FileMode.CreateNew, FileAccess.Write);
                 output.Write(normalized);
                 pins.Add(target, new($"review/{file}", AgdStillDescriptor.Hash(normalized)));
@@ -81,8 +85,9 @@ public sealed record StudyReview(int Version, string Revision, string Kind, stri
             }
             ct.ThrowIfCancellationRequested();
             Directory.Move(stage, destination);
-            var sequence = Fps == null ? null : new ReviewSequence(Subjects.Single().Key, pins.Count,
-                Enumerable.Range(0, pins.Count).ToDictionary(i => i.ToString(CultureInfo.InvariantCulture), i => pins[Row(i).Target]));
+            var sequence = Fps == null ? null : new ReviewSequence(Subjects.Single().Key, Track?.Length ?? pins.Count,
+                Enumerable.Range(0, pins.Count).ToDictionary(i => ((Track?.Start ?? 0) + i).ToString(CultureInfo.InvariantCulture),
+                    i => pins[Row(i).Target]));
             return this with { Kind = "drafts", Captures = pins, OriginalSha256 = originals, Sequence = sequence };
         }
         finally

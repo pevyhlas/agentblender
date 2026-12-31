@@ -147,14 +147,30 @@ A scene study may name a shot: a table of named orthographic poses
 template variant supplies edits and a fixed studio. Use only its lighting;
 do not accept two camera authorities. Aim at the scene reference point
 and constrain cameras to the front half-space to avoid pole flips.
-Sample 2–12 frames including both endpoints at exact i/fps times, linear
-or smoothstep. Report effective pose and stable frame key in order.
+The portable shot is reusable across scenes. Sample both endpoints and
+interior poses at exact i/fps times. Apply the curve independently between
+successive keys and preserve their exact values. For tracks longer than a
+[host batch](../parts/p1-host.md#installed-studies), require an explicit
+window. A window may also isolate a shorter take. Preserve batch and
+aggregate render caps. Report absolute pose times and stable
+frame targets in order, with sheet positions local to the window.
 The host binds numeric samples as data to fixed embedded recipe source
 and freezes that exact source and parameters. Include the shot in selection
 identity. Ordinary studies retain their existing source and revision.
 Draft reuse must distinguish actual source and effective camera parameters.
 Project ordered PNG pins only from complete review copies. Verification
 and delivery stay per selected frame; projects own timing and assembly.
+Windowed review carries track length, start, count and a digest. Bind the
+study identity, schema, recipe source and name, original variant template,
+scene, library, style, effective render settings and complete shot. Exclude
+only the window and operational flags (review, reuse, dry run, selection
+and expected revision). Preserve dictionary order. Only merge matching
+tracks at equal fps with consistent overlapping pins. The study revision
+still binds the window. Draft sequences use the full length and sparse
+absolute keys, with relative copy paths numbered by absolute frame; gaps
+stay visible. A plan or
+selection never claims a completed sequence. Absent extensions leave old
+study revisions untouched.
 
 ## Replacement test
 

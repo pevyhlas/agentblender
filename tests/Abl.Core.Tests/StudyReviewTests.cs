@@ -102,7 +102,12 @@ public sealed class StudyReviewTests(ITestOutputHelper log) : IDisposable
             ActivityStopped = spans.Add
         };
         ActivitySource.AddActivityListener(listener);
-        foreach (var (example, enabled) in new[] { (RecipeStudy.Example, false), (RecipeStudy.Example, true), (RecipeStudy.ShotExample, true) })
+        var track = JsonNode.Parse(RecipeStudy.ShotExample)!;
+        track["shot"]!["count"] = 36;
+        track["shot"]!["window"] = new JsonObject { ["start"] = 24, ["count"] = 12 };
+        track["shot"]!["via"] = JsonNode.Parse("""[{"frame":20,"pose":"right"}]""");
+        foreach (var (example, enabled) in new[] { (RecipeStudy.Example, false), (RecipeStudy.Example, true),
+            (RecipeStudy.ShotExample, true), (track.ToJsonString(), true) })
         {
             var input = JsonNode.Parse(example)!;
             input["review"] = enabled;
@@ -117,7 +122,7 @@ public sealed class StudyReviewTests(ITestOutputHelper log) : IDisposable
             Assert.All(span.TagObjects, pair => Assert.Contains(pair.Key, new[] { "abl.op", "abl.outcome", "abl.tier", "abl.payload_bytes" }));
             var bytes = Assert.IsType<long>(span.GetTagItem("abl.payload_bytes"));
             Assert.InRange(bytes, 1, 8192);
-            log.WriteLine($"review={enabled} outcome=ok tier=none bytes={bytes} elapsed={span.Duration.TotalMilliseconds} ms");
+            log.WriteLine($"review={enabled} window={input["shot"]?["window"] != null} outcome=ok tier=none bytes={bytes} elapsed={span.Duration.TotalMilliseconds} ms");
             spans.Clear();
         }
     }
