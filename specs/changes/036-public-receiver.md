@@ -43,8 +43,6 @@ verify that corrupt payloads fail. Exercise on the two published sizes.
 
 ## Tasks
 
-- [ ] T001 Pin public receiver verification and test absent and incorrect inputs; A1
-- [ ] T002 Rerun and document public qualification; T001; A2
 
 <!-- Example (optional part ID): - [ ] (P2.1) T003 <outcome; dependency; check name>
 Delete the line in the PR that delivers it; do not check it off. -->
@@ -61,14 +59,14 @@ and test review plus required CI.
 
 | Item | Proves | Check | Attempts | Result |
 |------|--------|-------|----------|--------|
-| A1 | P1.B-25 | Tool selection and fail-closed tests, optional default skip, archive and payload checks | 0 | NOT_RUN |
-| A2 | R-08, P1.B-25 | Real square and rectangular stills, CLI and MCP verification and refusal, repeatable public install instructions | 0 | NOT_RUN |
+| A1 | P1.B-25 | Linux x64 2f66b43: two selection cases passed, default skipped and partial configuration, changed archive and changed DLL refused | 1 | PASS |
+| A2 | R-08, P1.B-25 | Linux x64 2f66b43: real 64×64 and 96×48 CLI and MCP verification and altered copy refusals passed; see receiver qualification | 1 | PASS |
 
 ## State
 
-**Step**: build
-**Waiting on**: nothing
-**Next**: T001 on 036-public-receiver. Branch and PR per standing policy. No release, service change or adoption.
+**Step**: review
+**Waiting on**: independent review and CI
+**Next**: Close for exact-head review. No release, service change or adoption.
 <!-- Keep remaining obligations here. Link evidence; don't transcribe the PR timeline. -->
 <!-- Set Step to specified for a spec-only PR that leaves delivery tasks open (workflows/change.md). -->
 <!-- For a T3 spec record newly delegating delivery: **Feature status**: pending -->
