@@ -25,7 +25,7 @@ next release” and “& I grant approval for all”. Keep existing workers inta
 
 | Level | ID | Edit | Note |
 |-------|----|------|------|
-| L1 | R-14 | Extend named studies | Portable animation data |
+| L1 | [Recipe authoring](../architecture/recipe-authoring.md#animated-scenes) | Extend named studies | R-14 unchanged |
 | L2 | P1.B-01 | Sample and verify bounded sequences | Existing still and replay contracts |
 
 ## Bounds
@@ -63,7 +63,7 @@ installed parity, actual Cycles CPU output and independent receiver evidence.
 
 | Item | Proves | Check | Attempts | Result |
 |------|--------|-------|----------|--------|
-| A1 | P1.B-01 | Sample transforms, visibility, finish, lighting and camera; reject invalid off-window keys | 0 | NOT_RUN |
+| A1 | P1.B-01 | Sample transforms, visibility, finish, camera and lighting across windows including prior keys; reject invalid off-window keys | 0 | NOT_RUN |
 | A2 | R-03, Q-03 | Revision, cache isolation, overlap pixels and replay checks | 0 | NOT_RUN |
 | A3 | R-08, Q-04 | Verify generation coverage, stale request and partial failure handling | 0 | NOT_RUN |
 | A4 | R-01, R-14 | Installed guide, surface parity and private producer replacement trial | 0 | NOT_RUN |
@@ -73,7 +73,8 @@ installed parity, actual Cycles CPU output and independent receiver evidence.
 **Step**: design
 **Waiting on**: independent design review
 **Next**: T001 to establish the common sampling contract. Branch
-035-scene-animation; no PR yet. No holds or attempts. Standing branch, PR
+035-scene-animation; [draft](https://github.com/pevyhlas/agentblender/pull/38).
+Design fix 1: clarify lighting precedence and centralize limits. No holds or runtime attempts. Standing branch, PR
 and gated merge policy, release by owner direction above.
 <!-- Keep remaining obligations here. Link evidence; don't transcribe the PR timeline. -->
 <!-- Set Step to specified for a spec-only PR that leaves delivery tasks open (workflows/change.md). -->

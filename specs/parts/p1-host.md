@@ -22,6 +22,8 @@ Windowed studies preserve absolute targets and report the full track identity
 separately from window-bound selection. Keep the 12-row limit for each call.
 Apply [scene tracks](../architecture/recipe-authoring.md#animated-scenes)
 on that same clock; only verified exports supply production sequence pins.
+Allow one track per expanded object and one lighting track, each with
+1–18 keys. Apply the same expanded composition limit as for stills.
 See the [request example and field limits](../../docs/agent-guide.md#camera-shots)
 and `ShotTests` for the sampling contract.
 
