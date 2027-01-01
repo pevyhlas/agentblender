@@ -1,0 +1,1 @@
+- 2027-01-01 036-public-receiver: Qualify public still handoff with AGD experimental.14 — #39
