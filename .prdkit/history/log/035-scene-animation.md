@@ -1,0 +1,1 @@
+- 2027-01-01 035-scene-animation: Animate scene studies and verify windows — P1.B-01, R-03, R-08, R-14 — Linux CPU trial passed; worker unchanged — #38
