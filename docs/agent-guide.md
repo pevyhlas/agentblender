@@ -52,9 +52,49 @@ Stop on any failure. Inspect `candidate` before adopting a pin. The handoff
 establishes internal consistency only. Rights, source replay, visual approval
 and receiver admission remain independent.
 
+## Animated scenes
+
+Check `study.animation` and `delivery.sequence` in `abl --version --json`.
+Start with the complete camera example below. Add these fields inside `shot`:
+
+```json
+{
+  "window":{"start":0,"count":5},
+  "tracks":{"tower":[
+    {"frame":0,"scale":[1,1,0.5]},
+    {"frame":4,"rotation":[0,0,90],"at":[0.3,0,0.2],"material":"teal"}]},
+  "lights":[{"frame":2,"lighting":"raking"}]
+}
+```
+
+Save and reuse the shot with any scene that supplies its exact object and
+material keys. Assemblies use `instance.part`. Remove variant edits for
+tracked parts. Each object has 1–18 increasing keys starting at zero.
+Keys specify complete poses: omitted local `at`, XYZ Euler `rotation` in
+degrees and `material` use the scene defaults. `scale` defaults to [1,1,1]
+and `visible` to true. Use the same position and angle limits as for
+compositions. Multipliers and resulting sizes must each be 0.001–10.
+Position, angles and size interpolate on the camera curve, then hold after
+the last key. Hidden parents continue to place children. Visibility and
+materials switch at keys. Lighting starts at the variant preset and switches
+at 1–18 increasing `lights` keys (`soft`, `broad` or `raking`).
+
+Review the draft with `review:true` and an explicit window. Save its revision.
+To deliver every frame in that window, add `deliverSequence:true` and
+`expected` with the saved revision. Omit `select`. Run
+`abl recipe study --request deliver.json --out generations --json` or
+send the same request and `out` to `recipe_study`. This runs a fresh
+selection, freeze, export and verification for each frame. Keep the entire
+output directory. Require `review.kind` equal to `verifiedWindow`.
+`review.sequence.frames` maps absolute numbers to PNG pins relative to
+`out`. Combine only matching tracks at equal rates with consistent overlap
+and full coverage. Verify each generation again and decode independently.
+On interruption inspect completed generation names in the error hint.
+Review a smaller remaining window before retrying with its new revision.
+
 ## Camera shots
 
-In experimental.13, take `shot` from `abl recipe guide --json` and save
+In experimental.14, take `shot` from `abl recipe guide --json` and save
 that complete example as `move.json`. Check `abl recipe study --request
 move.json --dry-run --json`. The same request works with `recipe_study`
 and the `abl-shot` Skill. Look for `study.shot` and `study.track`.
@@ -65,7 +105,7 @@ and `to` in `poses` (1–32 case-sensitive keys). Each pose gives `at`
 in scene units (three numbers in −10..10, y at most −0.25) and orthographic
 `scale` (0.1..20). Aim stays at (0,0,0.2). Set `count` to 2–96 and `fps`
 to an integer 1–60 dividing 48000. Each sample starts at `frame / fps`
-seconds, includes one frame of exposure and keeps the seed and lighting.
+seconds, includes one frame of exposure and keeps the seed and default lighting unless keyed.
 Position and scale interpolate between exact endpoints with `linear`
 (default), `smoothstep`, quadratic `easeIn` or quadratic `easeOut`. Apply
 the curve independently between consecutive keys. Inspect `index[].camera` and check

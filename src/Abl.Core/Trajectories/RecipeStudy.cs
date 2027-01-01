@@ -19,7 +19,8 @@ public sealed record StudyRequest(string Study, string Recipe, string Style, Stu
     Composition? Scene = null, bool Reuse = false,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] AppearanceLibrary? Library = null,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] bool Review = false,
-    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] CameraShot? Shot = null);
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] CameraShot? Shot = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] bool DeliverSequence = false);
 public sealed record StudyRow(string Target, int Row, int Column, StudyVariant Settings, string[] Deviations,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] CameraSample? Camera = null);
 public sealed record StudyProgress(string[] Completed, string Artifact, string? LastCheckpoint, string Output);
@@ -45,7 +46,8 @@ public static partial class RecipeStudy
         """;
     public static readonly IReadOnlyDictionary<string, string> Guide = new Dictionary<string, string>
     {
-        ["abl-shot"] = "Sample a camera move over a fixed scene. Try dryRun:true on recipe_study with " + ShotExample +
+        ["abl-shot"] = "Sample a camera move over a scene. Try dryRun:true on recipe_study with " + ShotExample +
+            " Animate with shot.tracks={\"tower\":[{\"frame\":0},{\"frame\":4,\"rotation\":[0,0,90]}]} and shot.lights=[{\"frame\":3,\"lighting\":\"raking\"}]. Use at, rotation, scale, visible and material on complete keys. To deliver a window use review:true, explicit window, deliverSequence:true, expected revision and out instead of select. Check review.kind=verifiedWindow and retain all generations." +
             " Use one variant with lighting and no view or studio. Aim is [0,0,0.2]; coordinates -10..10, y <= -0.25, scale 0.1..20. Choose 2..96 frames, linear, smoothstep, easeIn or easeOut, fps 1..60 dividing 48000. Add up to 16 interior keys like shot.via=[{\"frame\":2,\"pose\":\"left\"}]. " +
             "Set shot.window={\"start\":0,\"count\":12} for a longer track; 1..12 samples per window. Inspect index[].camera at absolute frame/fps. With review:true combine draft review.sequence frames only for matching review.track.sha256 and fps, identical overlap pins and no gaps. Keep review folders with the sequences. Select each needed frame with its exact target and that window's expected revision; verify delivery and retain each generation before production.",
         ["abl-review"] = "Review variants across studies. Set review:true inside the recipe_study request. Dry runs plan subjects only. Keep review.subjects and review.captures with the returned revision. Copy the review subdirectory beside each sheet into separate before and after roots. Compare by subject.size.theme.state, never file order. Review copies are drafts. For a selection use select and expected, then out. Require verification.pass; selected capture paths start at the generation root. Retain the generation and verify pixels independently.",
@@ -121,7 +123,7 @@ public static partial class RecipeStudy
         catch (JsonException ex)
         {
             if (ex.Path == "$.shot" || ex.Path?.StartsWith("$.shot.", StringComparison.Ordinal) == true)
-                throw Invalid($"{ex.Path}: expected shot poses, from, to, count, fps and optional curve, via or window. Omit view and studio. See abl recipe guide shot.");
+                throw Invalid($"{ex.Path}: expected shot poses, from, to, count, fps and optional curve, via, window, tracks or lights. Omit view and studio. See abl recipe guide shot.");
             throw Invalid($"{ex.Path}: invalid study input. Scene variants use key, studio or view and lighting, and edits; relief variants use key, material, view, lighting and profile. Library finishes support linear RGB color, metallic and roughness only.");
         }
     }
@@ -134,6 +136,9 @@ public static partial class RecipeStudy
             request.Style != "inventory" || !Key().IsMatch(request.Study))
             throw Invalid("expected version 1, recipe relief or scene with scene data, style inventory and a simple study key");
         var original = request;
+        if (request.DeliverSequence && (request.Select != null || !request.Review || request.Expected == null ||
+            request.Shot?.Window == null))
+            throw Invalid("deliverSequence requires review:true, shot.window and expected without select");
         request = ExpandShot(request, out var samples);
         var scene = Merge(request.Scene, request.Library);
         if (scene != null)
@@ -141,6 +146,7 @@ public static partial class RecipeStudy
             ValidateTables(scene);
             scene = Expand(scene, request.Library?.Assemblies);
             Resolve(scene, []);
+            if (samples != null) Animate(scene, request.Shot!, original.Variants[0], request.Variants, samples);
         }
         effective = scene;
         if (request.Reuse && (request.Scene == null || request.Render.Engine != "cycles_cpu"))
@@ -184,7 +190,8 @@ public static partial class RecipeStudy
                 samples == null ? v : v with { View = "shot" }, [.. deviations], samples?[i]);
         }).ToArray();
         var version = Digest(RecipeSource(request));
-        var bound = request with { Variants = index.Select(row => row.Settings).ToArray(), Select = null, Expected = null, DryRun = false, Reuse = false, Review = false };
+        var bound = request with { Variants = index.Select(row => row.Settings).ToArray(), Select = null, Expected = null, DryRun = false, Reuse = false, Review = false, DeliverSequence = false };
+        if (request.Shot is { Tracks: not null } or { Lights: not null }) bound = bound with { Variants = original.Variants };
         var revision = Digest(version + JsonSerializer.Serialize(bound, Strict));
         if (request.Select != null && !index.Any(row => row.Target == request.Select)) throw Invalid("unknown selection target");
         if (request.Select != null && request.Expected == null || request.Expected != null && request.Expected != revision)
@@ -223,10 +230,17 @@ public static partial class RecipeStudy
             {
                 ["view"] = item.Camera == null ? item.Settings.View : "study",
                 ["lighting"] = item.Settings.Lighting,
-                ["parts"] = Resolve(scene, item.Settings.Edits ?? [])
+                ["parts"] = AnimatedParts(scene, item)
             };
             if (item.Camera != null) data["pose"] = JsonSerializer.SerializeToNode(item.Camera.Pose, Strict);
             return data;
+        }
+        if (request.DeliverSequence)
+        {
+            if (string.IsNullOrWhiteSpace(output)) throw Invalid("deliverSequence requires out");
+            if (request.DryRun) return plan;
+            return await DeliverWindow(plan, output, target => RunAsync(request with
+                { DeliverSequence = false, Select = target }, output, sessions, trajectories, delivery, ct), ct, progress);
         }
         if (output != null && (string.IsNullOrWhiteSpace(output) || plan.Selection == null))
             throw Invalid("out requires a selected study and a directory");

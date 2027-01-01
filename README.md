@@ -30,10 +30,10 @@ and why the browser-based MCP Inspector is rejected by design.
 
 ## Quick start
 
-For a camera move in experimental.13 source builds, start with
-[`abl recipe guide shot`](docs/agent-guide.md#camera-shots). Compare a
-keyframed move under constant light in windows of up to 12 frames,
-then verify each selected frame separately.
+For animation in experimental.14, start with
+[`abl recipe guide shot`](docs/agent-guide.md#animated-scenes). Coordinate
+objects, camera, materials and lighting. Review up to 12 frames at a time
+and deliver a verified window with `deliverSequence`.
 
 For a relief study, run `abl recipe guide --json` after setup. The
 [worked example](docs/agent-guide.md#named-relief-studies) compares three

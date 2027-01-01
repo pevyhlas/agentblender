@@ -8,8 +8,11 @@ public sealed record CameraWindow(int Start, int Count);
 public sealed record CameraShot(Dictionary<string, CameraPose> Poses, string From, string To,
     int Count, int Fps, string Curve = "linear",
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] CameraKey[]? Via = null,
-    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] CameraWindow? Window = null);
-public sealed record CameraSample(int Frame, int Fps, CameraPose Pose);
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] CameraWindow? Window = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] Dictionary<string, PartKey[]>? Tracks = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] LightKey[]? Lights = null);
+public sealed record CameraSample(int Frame, int Fps, CameraPose Pose,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] Dictionary<string, PartState>? Parts = null);
 
 public static partial class RecipeStudy
 {
@@ -64,14 +67,7 @@ public static partial class RecipeStudy
             var (stop, b) = keys[next];
             if (frame == stop) return b;
             var (start, a) = keys[next - 1];
-            var t = (double)(frame - start) / (stop - start);
-            t = shot.Curve switch
-            {
-                "smoothstep" => t * t * (3 - 2 * t),
-                "easeIn" => t * t,
-                "easeOut" => t * (2 - t),
-                _ => t
-            };
+            var t = Ease(shot.Curve, (double)(frame - start) / (stop - start));
             double Mix(double a, double b) => a + (b - a) * t;
             return new(a.At.Zip(b.At, Mix).ToArray(), Mix(a.Scale, b.Scale));
         }
