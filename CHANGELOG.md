@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+Experimental.14 adds [animated scenes](docs/agent-guide.md#animated-scenes)
+and verified delivery of camera windows. The worker, protocol and individual
+generation format are unchanged.
+
 Experimental.8–.10: [camera shots](docs/agent-guide.md#camera-shots)
 add named poses, ordered review sequences and linear or eased movement.
 Ordinary scene and relief studies retain their revisions. The camera

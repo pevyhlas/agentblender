@@ -12,7 +12,7 @@ public static class ProjectCheck
 {
     public const int MaxBytes = 16 * 1024;
     public const string Example = """{"version":1,"tool":"abl","requires":["recipe.study","scene.assemblies","delivery.handoff"]}""";
-    public static string[] Capabilities => ["project.check", "recipe.study", "scene.assemblies", "delivery.handoff", "study.review", "study.shot", "study.track"];
+    public static string[] Capabilities => ["project.check", "recipe.study", "scene.assemblies", "delivery.handoff", "study.review", "study.shot", "study.track", "study.motion", "delivery.sequence"];
 
     internal static bool IsRevision(string value) =>
         value.Length == 40 && value.All(c => char.IsAsciiDigit(c) || c is >= 'a' and <= 'f');

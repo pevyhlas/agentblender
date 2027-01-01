@@ -209,6 +209,8 @@ public sealed partial class DaemonLifecycleTests
             move["count"] = 36;
             move["window"] = new JsonObject { ["start"] = 24, ["count"] = 12 };
             move["via"] = JsonNode.Parse("""[{"frame":26,"pose":"left"}]""");
+            move["tracks"] = JsonNode.Parse("""{"tower":[{"frame":0},{"frame":35,"rotation":[0,0,90]}]}""");
+            move["lights"] = JsonNode.Parse("""[{"frame":12,"lighting":"soft"}]""");
         }
         var file = Path.Combine(PrivateDir("studies"), "study.json");
         var local = request.DeepClone().AsObject();

@@ -1,4 +1,5 @@
 using System.Text.Json.Nodes;
+using Abl.Core;
 using Abl.Core.Trajectories;
 using Xunit;
 
@@ -8,6 +9,66 @@ namespace Abl.Integration.Tests;
 [Trait("Category", "BlenderIntegration")]
 public class BatchContactSheetTests(BlenderFixture fixture)
 {
+    [Fact]
+    public async Task AnimatedWindowDeliversTheReviewedPoses()
+    {
+        using var limit = new CancellationTokenSource(TimeSpan.FromMinutes(3));
+        Task<StudyResult> Run(StudyRequest study, string? output = null) => RecipeStudy.RunAsync(study, output,
+            fixture.Sessions, fixture.Trajectories, fixture.Deliveries, limit.Token);
+        var input = RecipeStudy.Parse(RecipeStudy.ShotExample);
+        var request = input with
+        {
+            Render = new(Res: 64, Samples: 1),
+            Shot = input.Shot! with
+            {
+                Window = new(2, 2), Lights = [new(1, "raking")],
+                Tracks = new() { ["tower"] = [new(0), new(4, Rotation: [0, 0, 140])] }
+            }
+        };
+        var draft = await Run(request);
+        var root = Path.Combine(fixture.Root, "animated-window");
+        var result = await Run(request with { DeliverSequence = true, Expected = draft.Revision }, root);
+        Assert.Equal("verifiedWindow", result.Review!.Kind);
+        Assert.Contains("Verified a delivery generation", System.Text.Json.JsonSerializer.Serialize(result));
+        Assert.Equal("missing: dry run", (await Run(request with { DryRun = true })).Evidence);
+        Assert.Equal(["2", "3"], result.Review.Sequence!.Frames.Keys);
+        foreach (var (index, pin) in result.Review.Sequence.Frames)
+        {
+            var file = Path.Combine(root, pin.File);
+            Assert.True(fixture.Deliveries.Verify(Path.GetDirectoryName(Path.GetDirectoryName(file))!).Pass);
+            Assert.Equal(PngSampleFixture.Decode(File.ReadAllBytes(draft.Batch!.Renders[index == "2" ? 0 : 1]), 64, 64),
+                PngSampleFixture.Decode(File.ReadAllBytes(file), 64, 64));
+        }
+    }
+
+    [Fact]
+    public async Task CancelAfterOneVerifiedGenerationRetainsOnlyItsOutputAndCheckpoint()
+    {
+        using var limit = new CancellationTokenSource(TimeSpan.FromMinutes(3));
+        var input = RecipeStudy.Parse(RecipeStudy.ShotExample);
+        var request = input with { Render = new(Res: 64, Samples: 1), Shot = input.Shot! with { Window = new(1, 3) } };
+        var root = Path.Combine(fixture.Root, "partial-window");
+        var progress = new List<StudyProgress>();
+        var error = await Assert.ThrowsAsync<AblException>(() => RecipeStudy.RunAsync(request with
+            { DeliverSequence = true, Expected = RecipeStudy.Plan(request).Revision }, root,
+            fixture.Sessions, fixture.Trajectories, fixture.Deliveries, limit.Token, row =>
+            {
+                progress.Add(row);
+                limit.Cancel();
+                return Task.CompletedTask;
+            }));
+        var completed = Assert.Single(progress);
+        string generation = Assert.Single(completed.Completed);
+        Assert.Equal("cancelled", error.Kind);
+        Assert.Contains("Completed 1", error.Hint);
+        Assert.Contains(generation, error.Hint);
+        Assert.NotNull(completed.LastCheckpoint);
+        Assert.Equal(completed.LastCheckpoint, error.LastCheckpoint);
+        Assert.Equal(Path.Combine(root, generation), Assert.Single(Directory.GetDirectories(root)));
+        Assert.Empty(Directory.GetFiles(root));
+        Assert.True(fixture.Deliveries.Verify(Path.Combine(root, generation)).Pass);
+    }
+
     [Fact]
     public async Task CameraDraftsReuseMatchingPosesAndSelectTheExactFrame()
     {

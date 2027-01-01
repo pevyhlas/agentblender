@@ -144,8 +144,9 @@ of the SDK change. See [SDK evidence](../observed.md).
 
 A scene study may name a shot: a table of named orthographic poses
 (position and scale), start and end keys, count and integral fps. One
-template variant supplies edits and a fixed studio. Use only its lighting;
-do not accept two camera authorities. Aim at the scene reference point
+template variant supplies edits and default lighting. The last lighting key
+at or before the absolute frame overrides that preset, including keys before
+the current window. The shot alone controls the camera. Aim at the scene reference point
 and constrain cameras to the front half-space to avoid pole flips.
 The portable shot is reusable across scenes. Sample both endpoints and
 interior poses at exact i/fps times. Apply the curve independently between
@@ -171,6 +172,29 @@ absolute keys, with relative copy paths numbered by absolute frame; gaps
 stay visible. A plan or
 selection never claims a completed sequence. Absent extensions leave old
 study revisions untouched.
+
+## Animated scenes
+
+Optional shot tracks are reusable project data alongside the camera.
+Bind exact expanded part keys after library, assembly and template edits.
+Sample local translation and Euler degrees on the shot curve; apply positive
+size multipliers to resolved geometry. Step visibility, named finishes and
+studio light presets at absolute keys. Hidden parents still place children.
+Reject ambiguous edits, invalid or unordered keys and references even outside
+the requested window. Apply [host study limits](../parts/p1-host.md#installed-studies)
+to objects, tracks, request, duration and batch. Resolve to ordinary numeric
+composition parameters, omitting hidden geometry. Preserve old identities
+when absent. Bind all keys in track and window identities, and actual
+resolved inputs in draft reuse and frozen replay.
+
+An explicit sequence request with the expected window revision can deliver
+every row through ordinary selected generation export and verification.
+Require an output parent, no single selection and a bounded camera window.
+Exclude the delivery flag from identity. Retain each generation including
+replay data. Return relative paths, hashes, rate, track identity and absolute
+frame keys only after all verify. On failure report progress and retain
+completed generations without a success manifest. No automatic retry.
+Projects still verify coverage, decode and adopt independently.
 
 ## Replacement test
 

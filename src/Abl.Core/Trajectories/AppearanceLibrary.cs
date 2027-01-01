@@ -50,7 +50,8 @@ public static partial class RecipeStudy
         };
     }
 
-    private static Dictionary<string, int[]> Dependencies(AppearanceLibrary library, Composition scene, StudyRow[] rows)
+    private static Dictionary<string, int[]> Dependencies(AppearanceLibrary library, Composition scene, StudyRow[] rows,
+        CameraShot? shot)
     {
         var map = new Dictionary<string, int[]>();
         var indices = Enumerable.Range(0, rows.Length).ToArray();
@@ -69,11 +70,23 @@ public static partial class RecipeStudy
             foreach (var part in assembly.Objects.Keys.Order(StringComparer.Ordinal))
             {
                 var name = prefix + ".objects." + part + ".";
-                int[] Consumers(Func<PartEdit, bool> overrides) => indices.Where(i => copies.Any(copy =>
-                    rows[i].Settings.Edits?.Any(e => e.Target == copy + "." + part && overrides(e)) != true)).ToArray();
+                int[] Consumers(Func<PartEdit, bool> overrides, Func<PartKey, bool>? defaults = null) =>
+                    indices.Where(i => copies.Any(copy =>
+                    {
+                        var target = copy + "." + part;
+                        if (defaults != null && shot?.Tracks?.GetValueOrDefault(target) is { } keys)
+                        {
+                            var frame = rows[i].Camera!.Frame;
+                            int left = Array.FindLastIndex(keys, k => k.Frame <= frame);
+                            // Only a strictly interior sample can depend on both endpoints.
+                            return defaults(keys[left]) || frame > keys[left].Frame && left + 1 < keys.Length &&
+                                defaults(keys[left + 1]);
+                        }
+                        return rows[i].Settings.Edits?.Any(e => e.Target == target && overrides(e)) != true;
+                    })).ToArray();
                 map[name + "material"] = Consumers(e => e.Material != null);
-                map[name + "at"] = Consumers(e => e.At != null);
-                map[name + "rotation"] = Consumers(e => e.Rotation != null);
+                map[name + "at"] = Consumers(e => e.At != null, k => k.At == null);
+                map[name + "rotation"] = Consumers(e => e.Rotation != null, k => k.Rotation == null);
             }
         }
         return map;
