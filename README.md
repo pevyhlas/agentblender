@@ -30,7 +30,7 @@ and why the browser-based MCP Inspector is rejected by design.
 
 ## Quick start
 
-For animation in experimental.14, start with
+For 3D motion studies in experimental.14, start with
 [`abl recipe guide shot`](docs/agent-guide.md#animated-scenes). Coordinate
 objects, camera, materials and lighting. Review up to 12 frames at a time
 and deliver a verified window with `deliverSequence`.

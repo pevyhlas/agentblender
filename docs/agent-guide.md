@@ -54,7 +54,7 @@ and receiver admission remain independent.
 
 ## Animated scenes
 
-Check `study.animation` and `delivery.sequence` in `abl --version --json`.
+Check `study.motion` and `delivery.sequence` in `abl --version --json`.
 Start with the complete camera example below. Add these fields inside `shot`:
 
 ```json
