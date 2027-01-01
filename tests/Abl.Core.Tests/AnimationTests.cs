@@ -1,4 +1,5 @@
 using Abl.Core.Trajectories;
+using System.Text.Json.Nodes;
 using Xunit;
 
 namespace Abl.Core.Tests;
@@ -52,6 +53,50 @@ public sealed class AnimationTests
         Assert.Throws<AblException>(() => RecipeStudy.Plan(request with { Shot = shot with { Lights = [new(19, "soft")] } }));
         Assert.Throws<AblException>(() => RecipeStudy.Plan(request with { Select = "beacon.move_f04" }));
         Assert.Throws<AblException>(() => RecipeStudy.Plan(request with { Expected = null }));
+    }
+
+    [Fact]
+    public void AssemblyImpactCountsOnlyDefaultsWithNonzeroWeight()
+    {
+        var study = RecipeStudy.Parse(RecipeStudy.AssemblyExample) with
+        {
+            Variants = [new("move")],
+            Shot = _study.Shot! with
+            {
+                Window = new(0, 7),
+                Tracks = new() { ["top.lamp"] = [new(0, Rotation: [0, 0, 20]), new(4, At: [0, 0, .6])] }
+            }
+        };
+        var map = RecipeStudy.Plan(study).Impact!;
+        Assert.Equal([0, 1, 2, 3], map["assemblies.beacon.objects.lamp.at"]);
+        Assert.Equal([1, 2, 3, 4, 5, 6], map["assemblies.beacon.objects.lamp.rotation"]);
+    }
+
+    [Fact]
+    public void CompactComparisonReservesRoomForWindowDelivery()
+    {
+        var json = JsonNode.Parse(RecipeStudy.ShotExample)!;
+        var shot = json["shot"]!;
+        shot["count"] = 18;
+        shot["window"] = JsonNode.Parse("""{"start":0,"count":12}""");
+        var objects = json["scene"]!["objects"]!;
+        var tracks = new JsonObject();
+        shot["tracks"] = tracks;
+        for (int i = 1; i <= 24; i++)
+        {
+            objects["item" + i] = objects["tower"]!.DeepClone();
+            var keys = new JsonArray();
+            for (int j = 0; j < 18; j++)
+                keys.Add(new JsonObject { ["frame"] = j, ["rotation"] = new JsonArray(0, 0, j) });
+            tracks["item" + i] = keys;
+        }
+        json["study"] = new string('s', 41);
+        Assert.Equal(16176, json.ToJsonString().Length);
+        var comparison = RecipeStudy.Plan(RecipeStudy.Parse(json.ToJsonString()));
+        json["deliverSequence"] = true;
+        json["expected"] = comparison.Revision;
+        Assert.Equal(comparison.Revision, RecipeStudy.Plan(RecipeStudy.Parse(json.ToJsonString())).Revision);
+        Assert.Throws<AblException>(() => RecipeStudy.Parse(json.ToJsonString().PadRight(RecipeStudy.MaxBytes + 1)));
     }
 
     [Fact]

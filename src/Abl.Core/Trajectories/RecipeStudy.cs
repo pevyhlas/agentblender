@@ -30,7 +30,9 @@ public sealed record StudyResult(string Revision, string RecipeVersion, StudyRen
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] Dictionary<string, int[]>? Impact = null,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] StudyReview? Review = null)
 {
-    public string Evidence => Artifact == null ? "missing: dry run" : Index[0].Settings.Material == null ?
+    public string Evidence => Review?.Kind == "verifiedWindow" ?
+        "Verified a delivery generation for every frame in the window. Framing and artistic fit require review." :
+        Artifact == null ? "missing: dry run" : Index[0].Settings.Material == null ?
         "Checked before rendering: part names, transforms, shader inputs, orthographic scale, camera and light position, light energy and size. Relief profile inapplicable. Framing and artistic fit require review." :
         "Checked before rendering: orthographic scale, camera and light position, light energy and size, finish inputs and relief thickness. Standard sRGB. Silhouette and artistic fit require review.";
 }
@@ -115,6 +117,7 @@ public static partial class RecipeStudy
                 comparison.Remove("dryRun");
                 comparison.Remove("expected");
                 comparison.Remove("select");
+                comparison.Remove("deliverSequence");
                 if (Encoding.UTF8.GetByteCount(comparison.ToJsonString()) > MaxBytes - ChoiceReserve)
                     throw Invalid($"comparison exceeds {MaxBytes - ChoiceReserve} compact bytes; reduce variants to leave room for selection");
             }
@@ -204,7 +207,7 @@ public static partial class RecipeStudy
             review = review with { Track = new(digest, shot.Count, window.Start, window.Count) };
         }
         return new(revision, version, r, index, request.Select,
-            Impact: request.Library == null ? null : Dependencies(request.Library, scene!, index),
+            Impact: request.Library == null ? null : Dependencies(request.Library, scene!, index, request.Shot),
             Review: review);
     }
 
