@@ -204,20 +204,4 @@ a red result there does not block a merge.
 
 **If no answer**: option 1.
 
-### Receiver qualification against AGD's public release
-
-*2026-10-22 · agent · open*
-
-[AgentGraphicDesign](https://github.com/pevyhlas/agentgraphicdesign) (AGD), the receiver for delivered stills, is a separate tool. The
-README, [still delivery](../docs/still-delivery.md) and the [agent guide](../docs/agent-guide.md)
-link it and keep the `agd` steps optional; the receiver qualification pins the AGD 0.3.0 package
-hashes AB was qualified against.
-
-1. **Requalify on AGD's next public release** (Recommended): pin that release's CLI and MCP
-   package hashes in the still contract and the test, rerun the receiver qualification and
-   record the result in observed.
-2. **Keep 0.3.0**: leave the pin and qualify only when the provided-artifact contract changes.
-
-**If no answer**: option 1.
-
 ## Your direction

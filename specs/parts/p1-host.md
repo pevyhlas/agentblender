@@ -126,7 +126,11 @@ Stages one procedural still per generation for a consuming project (R-08, J-04).
   and an 8-bit RGBA PNG with independently verified width and height (each 1..4096);
   the producer receipt, recipe snapshot, replay bundle and contact sheet
   sit beside it; new receipt/snapshot pairs record the effective producing Blender support policy
-  under the [still contract](../../docs/still-delivery.md#producing-blender-policy); the pinned AGD receiver accepts it. Test:
+  under the [still contract](../../docs/still-delivery.md#producing-blender-policy); the pinned AGD receiver accepts it.
+  Qualify both receiver surfaces against public packages, separately from AB installation.
+  Source: 2027-01-01 art tools conversation on modernizing the historical receiver test,
+  “lets go with those, please proceed with the next queue” (receiver qualification inbox;
+  agent choice: the published experimental.14 pair). Test:
   `DeliveryExportTests.PublicStillOutputPassesPinnedCliAndMcpReceiverAndIndependentSamples`,
   `DeliveryDescriptorTests`, `PngProfileTests`.
 - **P1.B-26 Offline verify**: `delivery_verify` and `delivery_list` run the same bounded checks

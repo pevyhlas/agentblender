@@ -185,9 +185,7 @@ public class DeliveryExportTests(BlenderFixture fixture)
         var cli = ToolPaths.VerifiedAssembly(false);
         var mcp = ToolPaths.VerifiedAssembly(true);
         var version = await Run("dotnet", cli, "--version");
-        // The version string embeds the release build's source revision; the package SHA-256 check in
-        // VerifiedAssembly pins the exact build, so only the release version is asserted here.
-        Assert.StartsWith("0.3.0+", version.Trim(), StringComparison.Ordinal);
+        Assert.Equal(ToolPaths.Version + "+3d3d71e2a44fa09594164732b74a9b14cf7b4a18", version.Trim());
         await CheckReceiverAsync(cli, mcp, 64, 64);
         await CheckReceiverAsync(cli, mcp, 96, 48);
     }
@@ -246,9 +244,26 @@ public class DeliveryExportTests(BlenderFixture fixture)
             var result = await client.CallToolAsync(operation, new Dictionary<string, object?> { ["descriptorPath"] = "bundle/artifact.json" });
             Assert.False(result.IsError == true, string.Join(" ", result.Content!.OfType<TextContentBlock>().Select(t => t.Text)));
             var data = JsonNode.Parse(result.StructuredContent!.Value.GetRawText())!;
+            Assert.True(data["ok"]!.GetValue<bool>());
             Assert.False(data["data"]!["admitted"]!.GetValue<bool>());
             Assert.False(data["data"]!["provenanceVerified"]!.GetValue<bool>());
+            if (operation == "verify_artifact")
+                Assert.Equal(AgdStillDescriptor.Hash(rgba), data["data"]!["files"]![0]!["rgbaSha256"]!.GetValue<string>());
         }
+        // Only alter the receiver copy. Check both tools reject the same changed bytes.
+        var png = Path.Combine(receiver, "bundle", "still.png");
+        var bytes = File.ReadAllBytes(png);
+        bytes[^1] ^= 1;
+        File.WriteAllBytes(png, bytes);
+        var rejected = await client.CallToolAsync("verify_artifact",
+            new Dictionary<string, object?> { ["descriptorPath"] = "bundle/artifact.json" });
+        Assert.True(rejected.IsError);
+        var refusal = await RunChecked(false, "dotnet", cli, "assets", "verify",
+            Path.Combine(receiver, "bundle", "artifact.json"), "-f", "json");
+        var failure = JsonNode.Parse(refusal)!;
+        Assert.False(failure["ok"]!.GetValue<bool>());
+        Assert.Equal("ARTIFACT_CONTENT_MISMATCH", failure["error"]!["code"]!.GetValue<string>());
+        Assert.Equal("ARTIFACT_CONTENT_MISMATCH", rejected.StructuredContent!.Value.GetProperty("error").GetProperty("code").GetString());
         var generation = Path.GetDirectoryName(payload)!;
         var abl = PublicDeliveryFixture.CliAssembly;
         var offline = JsonNode.Parse(await Run("dotnet", abl, "delivery", "verify", generation, "--json"))!;
@@ -322,7 +337,10 @@ public class DeliveryExportTests(BlenderFixture fixture)
         finally { await worker.ShutdownAsync(); await worker.DisposeAsync(); }
     }
 
-    internal static async Task<string> Run(string executable, params string[] arguments)
+    internal static Task<string> Run(string executable, params string[] arguments) =>
+        RunChecked(true, executable, arguments);
+
+    private static async Task<string> RunChecked(bool success, string executable, params string[] arguments)
     {
         var start = new ProcessStartInfo(executable) { RedirectStandardOutput = true, RedirectStandardError = true };
         foreach (var argument in arguments) start.ArgumentList.Add(argument);
@@ -331,39 +349,40 @@ public class DeliveryExportTests(BlenderFixture fixture)
         using var deadline = new CancellationTokenSource(TimeSpan.FromSeconds(60));
         try { await process.WaitForExitAsync(deadline.Token); }
         catch { process.Kill(true); throw; }
-        Assert.True(process.ExitCode == 0, await error + await output);
+        Assert.True((process.ExitCode == 0) == success, await error + await output);
         return await output;
     }
 }
 
 internal static class ToolPaths
 {
-    private static string Home => Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
-    public static string Cli => Environment.GetEnvironmentVariable("AGD_CLI") ?? Path.Combine(Home, ".local/share/agd/agd-0.3.0/cli/agd");
-    public static string Mcp => Environment.GetEnvironmentVariable("AGD_MCP") ?? Path.Combine(Home, ".local/share/agd/agd-0.3.0/mcp/agd-mcp");
-    // Identify candidates by tool and version. The pinned archive digest below
-    // still decides which bytes are admissible, independent of publisher naming.
-    internal static string ReceiverPackage(string store, bool mcp)
+    internal const string Version = "1.0.0-experimental.14";
+    internal static string? Cli => Environment.GetEnvironmentVariable("AGD_CLI");
+    internal static string? Mcp => Environment.GetEnvironmentVariable("AGD_MCP");
+
+    internal static string Installed(string? shim, bool mcp)
     {
-        var suffix = mcp ? ".agentgraphicdesign.mcp" : ".agentgraphicdesign.cli";
-        return Directory.EnumerateDirectories(store)
-            .Where(path => Path.GetFileName(path).EndsWith(suffix, StringComparison.Ordinal)
-                && Directory.Exists(Path.Combine(path, "0.3.0")))
-            .Select(path => Path.GetFileName(path)).Single();
+        if (!File.Exists(shim) || Path.GetFileName(shim) != (mcp ? "agd-mcp" : "agd"))
+            throw new InvalidOperationException("Set both AGD_CLI and AGD_MCP to the installed agd and agd-mcp paths.");
+        var store = Path.Combine(Path.GetDirectoryName(Path.GetFullPath(shim))!, ".store");
+        var package = mcp ? "pv.agentgraphicdesign.mcp" : "pv.agentgraphicdesign.cli";
+        var installed = Path.Combine(store, package, Version, package, Version);
+        if (!Directory.Exists(installed)) throw new InvalidOperationException($"Install {package} {Version}.");
+        return installed;
     }
 
     public static string VerifiedAssembly(bool mcp)
     {
-        var store = Path.Combine(Path.GetDirectoryName(Path.GetFullPath(mcp ? Mcp : Cli))!, ".store");
-        var package = ReceiverPackage(store, mcp);
-        var installed = Path.Combine(store, package, "0.3.0", package, "0.3.0");
-        var archivePath = Path.Combine(installed, package + ".0.3.0.nupkg");
-        var expectedHash = mcp ? "9e1fa0d23caefcdcc354d68dd7651ac49a8d349a7d631fd264f7384521b8668a"
-            : "b029f9338809a7a720690a3ac79d4f220556b5ba66ab0eec72d7201cbcb88ed6";
-        using (var archiveBytes = File.OpenRead(archivePath))
-            Assert.Equal(expectedHash, Convert.ToHexStringLower(SHA256.HashData(archiveBytes)));
+        var installed = Installed(mcp ? Mcp : Cli, mcp);
+        var package = Path.GetFileName(Path.GetDirectoryName(installed));
+        var archivePath = Path.Combine(installed, $"{package}.{Version}.nupkg");
+        var expectedHash = mcp ? "2ed19608d0f15736810d9634c810b5fd3346e45b709acf1a53fff8a7adca921d"
+            : "9374064786880e59bc1cd68f2ea14a2e6c91d76b2c2134ef7e661de00e0b016f";
+        using var archiveBytes = File.OpenRead(archivePath);
+        Assert.Equal(expectedHash, Convert.ToHexStringLower(SHA256.HashData(archiveBytes)));
+        archiveBytes.Position = 0;
         var payload = Path.Combine(installed, "tools/net10.0/any");
-        using var archive = ZipFile.OpenRead(archivePath);
+        using var archive = new ZipArchive(archiveBytes);
         var declared = new HashSet<string>(StringComparer.Ordinal);
         foreach (var entry in archive.Entries)
         {
@@ -387,20 +406,26 @@ internal static class ToolPaths
 
 public class ReceiverPackageTests
 {
-    [Fact]
-    public void RequiresOneMatchingToolAtThePinnedVersion()
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void RequiresMatchingShimPackageAndVersion(bool mcp)
     {
         var store = Directory.CreateTempSubdirectory();
         try
         {
-            store.CreateSubdirectory("example.agentgraphicdesign.cli/0.3.0");
-            store.CreateSubdirectory("pv.agentgraphicdesign.cli/0.4.0-preview.1");
-            Assert.Equal("example.agentgraphicdesign.cli", ToolPaths.ReceiverPackage(store.FullName, false));
-            Assert.Throws<InvalidOperationException>(() => ToolPaths.ReceiverPackage(store.FullName, true));
-            store.CreateSubdirectory("example.agentgraphicdesign.mcp/0.3.0");
-            Assert.Equal("example.agentgraphicdesign.mcp", ToolPaths.ReceiverPackage(store.FullName, true));
-            store.CreateSubdirectory("other.agentgraphicdesign.cli/0.3.0");
-            Assert.Throws<InvalidOperationException>(() => ToolPaths.ReceiverPackage(store.FullName, false));
+            var shim = Path.Combine(store.FullName, mcp ? "agd-mcp" : "agd");
+            Assert.Throws<InvalidOperationException>(() => ToolPaths.Installed(null, mcp));
+            Assert.Throws<InvalidOperationException>(() => ToolPaths.Installed(shim, mcp));
+            File.WriteAllText(shim, "");
+            var package = mcp ? "pv.agentgraphicdesign.mcp" : "pv.agentgraphicdesign.cli";
+            string Layout(string id, string version) => $".store/{id}/{version}/{id}/{version}";
+            store.CreateSubdirectory(Layout(package, "0.3.0"));
+            store.CreateSubdirectory(Layout("other." + package, ToolPaths.Version));
+            Assert.Throws<InvalidOperationException>(() => ToolPaths.Installed(shim, mcp));
+            var expected = store.CreateSubdirectory(Layout(package, ToolPaths.Version));
+            Assert.Equal(expected.FullName, ToolPaths.Installed(shim, mcp));
+            Assert.Throws<InvalidOperationException>(() => ToolPaths.Installed(shim, !mcp));
         }
         finally { store.Delete(true); }
     }
@@ -410,6 +435,7 @@ public sealed class RealAgdFactAttribute : FactAttribute
 {
     public RealAgdFactAttribute()
     {
-        if (!File.Exists(ToolPaths.Cli) || !File.Exists(ToolPaths.Mcp)) Skip = "AgentGraphicDesign 0.3.0 CLI/MCP not installed (set AGD_CLI/AGD_MCP); the receiver qualification is optional and separate from AB CI";
+        if (ToolPaths.Cli == null && ToolPaths.Mcp == null)
+            Skip = $"Optional AGD {ToolPaths.Version} receiver qualification: set AGD_CLI and AGD_MCP.";
     }
 }
