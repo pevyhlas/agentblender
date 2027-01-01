@@ -49,8 +49,8 @@ shared-still-GENERATION/
 The receiver descriptor declares an untrimmed canvas, zero crop, top-left pixel-edge
 coordinates and explicit central pivot (width/2,height/2). Rich producer fields never
 enter the closed AGD payload. The AB receipt format is v2; any other receipt version is
-rejected, never migrated. The AGD schema and profile are those of the AGD 0.3.0 receiver that AB was qualified
-against ([receiver qualification](#receiver-qualification)).
+rejected, never migrated. See [receiver qualification](#receiver-qualification)
+for the tested AGD build and package hashes.
 
 ## Interpretation, identities and limits
 
@@ -141,28 +141,40 @@ Set `generation` to the completed directory returned by the export. Compare
 The native working layer uses a different pixel representation and digest.
 This exercise does not qualify a new receiver release.
 
-AB was qualified against one [AgentGraphicDesign](https://github.com/pevyhlas/agentgraphicdesign) receiver build, AGD 0.3.0; this
-section records what the qualification ran against.
-The real-Blender test `PublicStillOutputPassesPinnedCliAndMcpReceiverAndIndependentSamples`
-checks the CLI and MCP 0.3.0 package SHA-256 values plus each installed payload file against
-its archive, and launches the verified DLLs with the trusted .NET runtime:
+The optional receiver test uses [AgentGraphicDesign experimental.14](https://github.com/pevyhlas/agentgraphicdesign/releases/tag/v1.0.0-experimental.14)
+on Linux x64. Download both `.nupkg` files and `SHA256SUMS` into a fresh directory.
+Check the hashes against these independent pins:
 
-- receiver: the AgentGraphicDesign 0.3.0 release build, whose `--version` reports
-  `0.3.0+<source revision>`;
-- CLI package SHA-256 `b029f9338809a7a720690a3ac79d4f220556b5ba66ab0eec72d7201cbcb88ed6`;
-- MCP package SHA-256 `9e1fa0d23caefcdcc354d68dd7651ac49a8d349a7d631fd264f7384521b8668a`.
+- CLI `1.0.0-experimental.14+3d3d71e2a44fa09594164732b74a9b14cf7b4a18`;
+- CLI package SHA-256 `9374064786880e59bc1cd68f2ea14a2e6c91d76b2c2134ef7e661de00e0b016f`;
+- MCP package SHA-256 `2ed19608d0f15736810d9634c810b5fd3346e45b709acf1a53fff8a7adca921d`.
 
-These AGD 0.3.0 packages come from a release made before AGD's public repository; they cannot
-be downloaded publicly, so this qualification is a historical record that outside readers cannot
-reproduce. A public AGD release needs a new qualification
-([inbox](../specs/inbox.md#receiver-qualification-against-agds-public-release)). On a host that
-had those packages, `AGD_CLI`/`AGD_MCP` were set to the tool-install shims (standard `.store`
-layout); the test bypasses the shim after archive/payload verification.
-The optional receiver test covers both the original 64×64 still and a 96×48 still.
-The rectangular producer test also decodes REST and MCP PNGs independently without AGD.
-Without the pinned packages the receiver test skips, so CI and contributors without AGD
-are unaffected. The qualification records actual samples and both receiver protocols; its
-result is in [observed](../specs/observed.md). Qualifying a later AGD release means pinning
-its package hashes here and in the test, then rerunning it.
+From the AB repository root with .NET 10 SDK and Blender 5.2.1 on `PATH`
+or set in `ABL_BLENDER`:
+
+```bash
+set -e
+packages=/absolute/path/to/downloads
+(cd "$packages" && sha256sum -c SHA256SUMS)
+tools=$(mktemp -d)
+for tool in Cli Mcp; do
+  dotnet tool install "PV.AgentGraphicDesign.$tool" --version 1.0.0-experimental.14 \
+    --source "$packages" --tool-path "$tools"
+done
+dotnet restore --locked-mode
+dotnet build -c Release --no-restore
+AGD_CLI="$tools/agd" AGD_MCP="$tools/agd-mcp" \
+  dotnet test tests/Abl.Integration.Tests -c Release --no-build \
+    --filter 'FullyQualifiedName~PublicStillOutputPassesPinnedCliAndMcpReceiverAndIndependentSamples'
+```
+
+Both variables unset skips qualification. Setting either requires both installed
+tools. The test locates their `.store` directories, verifies the archives and
+every installed payload file, then runs the verified DLLs through `dotnet`.
+Expect one passing test covering 64×64 and 96×48 stills, independently decoded
+RGBA samples, CLI and MCP verification and refusal of altered copies. The
+rectangular producer test runs independently of AGD. For a new receiver, update
+the pins here and in the test and repeat the [observations](../specs/observed.md).
+
 Keep full generations/source/payloads in project-managed durable files/Git/LFS as needed;
 neither Git nor hidden selection storage is operated by these commands.
