@@ -174,7 +174,7 @@ every installed payload file, then runs the verified DLLs through `dotnet`.
 Expect one passing test covering 64×64 and 96×48 stills, independently decoded
 RGBA samples, CLI and MCP verification and refusal of altered copies. The
 rectangular producer test runs independently of AGD. For a new receiver, update
-the pins here and in the test and repeat the [observations](../specs/observed.md).
+the pins here and in the test and repeat the [observations](../specs/observed/receiver.md).
 
 Keep full generations/source/payloads in project-managed durable files/Git/LFS as needed;
 neither Git nor hidden selection storage is operated by these commands.

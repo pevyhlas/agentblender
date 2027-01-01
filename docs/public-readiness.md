@@ -14,6 +14,7 @@ are separate claims.
   the Blender and macOS jobs are not required checks.
 - Public Product-Kit **3.14.1**, vendored with manifest integrity and upstream attribution.
 - Reference SDK **10.0.113**; later SDK bands remain a contributor convenience, not CI evidence.
+- [Still handoff verified](still-delivery.md#receiver-qualification) with AGD experimental.14 CLI and MCP on Linux x64.
 
 The [first experimental bundle](https://github.com/pevyhlas/agentblender/releases/tag/v1.0.0-experimental.1)
 was published for Linux x64 with Cycles CPU. OptiX qualification remains open.
@@ -32,7 +33,6 @@ regressions and package smoke checks in each candidate's evidence.
 | Required for macOS claims | Fresh-setup and Metal qualification on real Apple silicon with Blender 5.2.x | [Change 008](../specs/changes/008-agent-operability.md) T074; [change 009](../specs/changes/009-metal-gpu.md) T032–T034 |
 | Release decision | Choose the exact qualified source/version and authorize its public tag, release and checksummed bundle | Maintainer; [inbox](../specs/inbox.md#first-public-release) |
 | CI decision | Decide whether the now-green hosted Blender lane becomes required; macOS stays advisory until qualification | Maintainer; [CI inbox](../specs/inbox.md#hosted-blender-lane-and-optix-coverage) |
-| Still handoff | AGD experimental.14 CLI and MCP on Linux x64 | [Receiver qualification](still-delivery.md#receiver-qualification) |
 
 The first Linux prerelease did not close the service or macOS acceptance work in change 008.
 On 2026-12-31 the maintainer limited experimental.2 to **manual startup only**
